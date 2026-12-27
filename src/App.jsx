@@ -103,7 +103,7 @@ export default function App() {
         <img className="logo-topo" src="/logo.png" alt="Suspensões Tranquilão" />
         <div className="topo-direita">
           <span className="muted">{perfil.nome || sessao.user.email} · {perfil.papel === 'dono' ? 'dono' : 'funcionário'}</span>
-          <AvisosPush perfilId={perfil.id} />
+          {perfil.recebe_avisos && <AvisosPush perfilId={perfil.id} />}
           {sair}
         </div>
       </header>
