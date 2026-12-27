@@ -29,6 +29,26 @@ export default function App() {
   const [perfil, setPerfil] = useState(null);
   const [carregando, setCarregando] = useState(true);
   const [aba, setAba] = useState(null);
+  const [osAlvo, setOsAlvo] = useState(null); // ordem aberta pelo toque no aviso
+
+  // Abre a ordem indicada pelo aviso: pela URL (app fechado) ou por mensagem do service worker (app aberto)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const osParam = params.get('os');
+    if (osParam) {
+      setOsAlvo(osParam);
+      setAba('os');
+      window.history.replaceState({}, '', '/');
+    }
+    const ouvir = (ev) => {
+      if (ev.data?.tipo === 'abrir-os') {
+        setOsAlvo(ev.data.os);
+        setAba('os');
+      }
+    };
+    navigator.serviceWorker?.addEventListener('message', ouvir);
+    return () => navigator.serviceWorker?.removeEventListener('message', ouvir);
+  }, []);
 
   async function carregarPerfil(userId) {
     const { data } = await supabase.from('perfis').select('*').eq('id', userId).maybeSingle();
@@ -95,7 +115,7 @@ export default function App() {
         ))}
       </nav>
       <main className="conteudo">
-        <Componente perfil={perfil} aoAprovar={() => setAba('os')} />
+        <Componente perfil={perfil} aoAprovar={() => setAba('os')} osAlvo={osAlvo} />
       </main>
     </div>
   );

@@ -6,17 +6,25 @@ self.addEventListener('push', (e) => {
     self.registration.showNotification(dados.title, {
       body: dados.body,
       icon: '/icon-192.png',
-      tag: 'pagamento',
+      tag: 'pagamento-' + (dados.os || ''),
       renotify: true,
+      data: { os: dados.os || null },
     })
   );
 });
 
+// Ao tocar no aviso, abre o app já na ordem de serviço correspondente
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  e.waitUntil(
-    self.clients.matchAll({ type: 'window' }).then((abas) =>
-      abas.length ? abas[0].focus() : self.clients.openWindow('/')
-    )
-  );
+  const os = e.notification.data?.os || null;
+  e.waitUntil((async () => {
+    const abas = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+    if (abas.length) {
+      const aba = abas[0];
+      await aba.focus();
+      if (os) aba.postMessage({ tipo: 'abrir-os', os });
+      return;
+    }
+    return self.clients.openWindow(os ? `/?os=${os}` : '/');
+  })());
 });

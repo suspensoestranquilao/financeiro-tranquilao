@@ -12,7 +12,7 @@ const FORMAS = ['Pix', 'Dinheiro', 'Cartão', 'Transferência', 'Outro'];
 
 const vazio = { cliente_id: '', veiculo_id: '', descricao: '', valor_total: '', data: hojeISO() };
 
-export default function OrdensServico({ perfil }) {
+export default function OrdensServico({ perfil, osAlvo }) {
   const [clientes, setClientes] = useState([]);
   const [veiculos, setVeiculos] = useState([]);
   const [ordens, setOrdens] = useState([]);
@@ -38,6 +38,16 @@ export default function OrdensServico({ perfil }) {
   }
 
   useEffect(() => { carregar(); }, []);
+
+  // Ao abrir pelo aviso: mostra todas as ordens e rola até a ordem certa
+  useEffect(() => {
+    if (!osAlvo) return;
+    setFiltroStatus('todas');
+    const t = setTimeout(() => {
+      document.getElementById(`os-${osAlvo}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 300);
+    return () => clearTimeout(t);
+  }, [osAlvo, ordens.length]);
 
   async function criarOS(e) {
     e.preventDefault();
@@ -139,7 +149,7 @@ export default function OrdensServico({ perfil }) {
           const saldo = Number(o.valor_total) - pago;
           const podePagar = saldo > 0 && o.status !== 'cancelado';
           return (
-            <div key={o.id} className="item">
+            <div key={o.id} id={`os-${o.id}`} className={`item${osAlvo === o.id ? ' destaque' : ''}`}>
               <div className="linha">
                 <div>
                   <strong>#{o.numero} · {o.clientes?.nome}</strong>
