@@ -13,6 +13,13 @@ function addDias(iso, n) {
 }
 function intervalo(tipo, ref) {
   if (tipo === 'dia') return [ref, ref];
+  if (tipo === 'mes') {
+    const d = new Date(ref + 'T00:00');
+    return [
+      new Date(d.getFullYear(), d.getMonth(), 1).toLocaleDateString('en-CA'),
+      new Date(d.getFullYear(), d.getMonth() + 1, 0).toLocaleDateString('en-CA'),
+    ];
+  }
   const d = new Date(ref + 'T00:00');
   const diff = d.getDay() === 0 ? -6 : 1 - d.getDay();
   const ini = addDias(ref, diff);
@@ -46,7 +53,8 @@ export default function Financeiro({ perfil }) {
   const [ref, setRef] = useState(hojeISO());
   const [diasCobranca, setDiasCobranca] = useState(3);
   const [rf, setRf] = useState({ data: hojeISO(), cliente_id: '', os_id: '', valor: '', forma: 'Pix' });
-  const [sf, setSf] = useState({ data: hojeISO(), descricao: '', categoria: 'Outros', valor: '', arquivo: null });
+  const [sf, setSf] = useState({ data: hojeISO(), descricao: '', categoria: 'Outros', forma: 'Pix', valor: '', arquivo: null });
+  const [imprimindo, setImprimindo] = useState(false);
   const [clientes, setClientes] = useState([]);
   const [links, setLinks] = useState({});
   const [armado, setArmado] = useState(null);
@@ -83,21 +91,32 @@ export default function Financeiro({ perfil }) {
   const recebido = soma(recP);
   const totalSaidas = soma(saiP);
   const aReceber = soma(ossComSaldo.map((o) => ({ valor: o.saldo }))) + soma(orcsAbertos.map((o) => ({ valor: o.total })));
-  const rotuloPeriodo = tipo === 'dia' ? dataBR(ini) : `${dataBR(ini)} a ${dataBR(fim)}`;
+  const nomeTipo = tipo === 'dia' ? 'diário' : tipo === 'mes' ? 'mensal' : 'semanal';
+  const rotuloPeriodo = tipo === 'dia'
+    ? dataBR(ini)
+    : tipo === 'mes'
+      ? new Date(ini + 'T00:00').toLocaleDateString('pt-BR', { month: 'long', year: 'numeric' })
+      : `${dataBR(ini)} a ${dataBR(fim)}`;
 
   function mudarPeriodo(n) {
+    if (tipo === 'mes') {
+      const d = new Date(ref + 'T00:00');
+      return setRef(new Date(d.getFullYear(), d.getMonth() + n, 1).toLocaleDateString('en-CA'));
+    }
     setRef(addDias(ref, n * (tipo === 'dia' ? 1 : 7)));
   }
 
   function textoRelatorio() {
     return [
-      `Relatório ${tipo === 'dia' ? 'diário' : 'semanal'} · ${rotuloPeriodo}`, '',
+      `Relatório ${nomeTipo} · ${rotuloPeriodo}`, '',
       `Recebido: ${fmt(recebido)}`,
       `Saídas: ${fmt(totalSaidas)}`,
       `Saldo: ${fmt(recebido - totalSaidas)}`,
       `A receber agora: ${fmt(aReceber)}`, '',
       'Entradas por forma de pagamento:',
       ...(somaPor(recP, 'forma_pagamento').map(([k, v]) => `- ${k}: ${fmt(v)}`)),
+      '', 'Saídas por forma de pagamento:',
+      ...(somaPor(saiP, 'forma_pagamento').map(([k, v]) => `- ${k}: ${fmt(v)}`)),
       '', 'Saídas por categoria:',
       ...(somaPor(saiP, 'categoria').map(([k, v]) => `- ${k}: ${fmt(v)}`)),
     ].join('\n');
@@ -116,7 +135,7 @@ export default function Financeiro({ perfil }) {
     const linhas = [
       ['tipo', 'data', 'cliente_ou_descricao', 'detalhe', 'valor'].map(csvCampo).join(';'),
       ...recP.map((r) => [ 'entrada', dataBR(r.data), r.clientes?.nome, `${r.forma_pagamento}${r.ordens_servico ? ` · OS #${r.ordens_servico.numero}` : ''}`, csvValor(r.valor) ].map(csvCampo).join(';')),
-      ...saiP.map((s) => [ 'saida', dataBR(s.data), s.descricao, s.categoria, csvValor(s.valor) ].map(csvCampo).join(';')),
+      ...saiP.map((s) => [ 'saida', dataBR(s.data), s.descricao, `${s.categoria} · ${s.forma_pagamento || 'sem forma'}`, csvValor(s.valor) ].map(csvCampo).join(';')),
     ];
     const blob = new Blob(['\ufeff' + linhas.join('\n')], { type: 'text/csv;charset=utf-8' });
     const url = URL.createObjectURL(blob);
@@ -174,10 +193,10 @@ export default function Financeiro({ perfil }) {
         comprovante_path = caminho;
       }
       const { error } = await supabase.from('saidas').insert({
-        data: sf.data || hojeISO(), descricao: sf.descricao.trim(), categoria: sf.categoria, valor, comprovante_path,
+        data: sf.data || hojeISO(), descricao: sf.descricao.trim(), categoria: sf.categoria, forma_pagamento: sf.forma, valor, comprovante_path,
       });
       if (error) throw error;
-      setSf({ data: hojeISO(), descricao: '', categoria: 'Outros', valor: '', arquivo: null });
+      setSf({ data: hojeISO(), descricao: '', categoria: 'Outros', forma: 'Pix', valor: '', arquivo: null });
       e.target.reset();
       setMsg('Saída lançada.');
       carregar();
@@ -223,6 +242,83 @@ export default function Financeiro({ perfil }) {
     setSubaba('entradas');
   }
 
+  // ---------- impressão do relatório ----------
+  if (imprimindo) {
+    const linhasSoma = (arr, chave) => somaPor(arr, chave).map(([k, v]) => (
+      <tr key={k}><td>{k}</td><td className="num">{fmt(v)}</td></tr>
+    ));
+    return (
+      <div>
+        <div className="linha no-print">
+          <button className="btn" onClick={() => window.print()}>Imprimir</button>
+          <button className="btn btn-sec" onClick={() => setImprimindo(false)}>Voltar</button>
+        </div>
+        <div className="print-area card">
+          <div className="cab-impressao">
+            <div>
+              <h2>Suspensões Tranquilão</h2>
+              <div className="muted">Relatório {nomeTipo}</div>
+            </div>
+            <div className="direita"><div>Período: {rotuloPeriodo}</div></div>
+          </div>
+
+          <table className="tabela-impressao">
+            <tbody>
+              <tr><td>Recebido</td><td className="num">{fmt(recebido)}</td></tr>
+              <tr><td>Saídas</td><td className="num">{fmt(totalSaidas)}</td></tr>
+              <tr><td><strong>Saldo do período</strong></td><td className="num"><strong>{fmt(recebido - totalSaidas)}</strong></td></tr>
+              <tr><td>A receber agora (OS e orçamentos em aberto)</td><td className="num">{fmt(aReceber)}</td></tr>
+            </tbody>
+          </table>
+
+          <h2 className="sec">Entradas por forma de pagamento</h2>
+          <table className="tabela-impressao"><tbody>
+            {linhasSoma(recP, 'forma_pagamento')}
+            {recP.length === 0 && <tr><td className="muted">Nenhuma entrada no período.</td><td /></tr>}
+          </tbody></table>
+
+          <h2 className="sec">Saídas por forma de pagamento</h2>
+          <table className="tabela-impressao"><tbody>
+            {linhasSoma(saiP, 'forma_pagamento')}
+            {saiP.length === 0 && <tr><td className="muted">Nenhuma saída no período.</td><td /></tr>}
+          </tbody></table>
+
+          <h2 className="sec">Saídas por categoria</h2>
+          <table className="tabela-impressao"><tbody>
+            {linhasSoma(saiP, 'categoria')}
+            {saiP.length === 0 && <tr><td className="muted">Nenhuma saída no período.</td><td /></tr>}
+          </tbody></table>
+
+          <h2 className="sec">Detalhe das entradas</h2>
+          <table className="tabela-impressao">
+            <thead><tr><th>Data</th><th>Cliente</th><th>Forma</th><th className="num">Valor</th></tr></thead>
+            <tbody>
+              {recP.map((r) => (
+                <tr key={r.id}>
+                  <td>{dataBR(r.data)}</td><td>{r.clientes?.nome}</td><td>{r.forma_pagamento}</td><td className="num">{fmt(r.valor)}</td>
+                </tr>
+              ))}
+              {recP.length === 0 && <tr><td colSpan={4} className="muted">Nenhuma entrada no período.</td></tr>}
+            </tbody>
+          </table>
+
+          <h2 className="sec">Detalhe das saídas</h2>
+          <table className="tabela-impressao">
+            <thead><tr><th>Data</th><th>Descrição</th><th>Forma</th><th className="num">Valor</th></tr></thead>
+            <tbody>
+              {saiP.map((s) => (
+                <tr key={s.id}>
+                  <td>{dataBR(s.data)}</td><td>{s.descricao} <span className="muted">· {s.categoria}</span></td><td>{s.forma_pagamento || 'sem forma'}</td><td className="num">{fmt(s.valor)}</td>
+                </tr>
+              ))}
+              {saiP.length === 0 && <tr><td colSpan={4} className="muted">Nenhuma saída no período.</td></tr>}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
   // ---------- render ----------
   return (
     <div>
@@ -249,6 +345,7 @@ export default function Financeiro({ perfil }) {
                 <select value={tipo} onChange={(e) => setTipo(e.target.value)}>
                   <option value="dia">Diário</option>
                   <option value="semana">Semanal</option>
+                  <option value="mes">Mensal</option>
                 </select>
                 <button className="btn btn-sec" onClick={() => mudarPeriodo(-1)}>← Anterior</button>
                 <button className="btn btn-sec" onClick={() => setRef(hojeISO())}>Hoje</button>
@@ -272,6 +369,14 @@ export default function Financeiro({ perfil }) {
           </div>
 
           <div className="card">
+            <h2>Saídas por forma de pagamento</h2>
+            {somaPor(saiP, 'forma_pagamento').length === 0 && <p className="vazio">Nenhuma saída no período.</p>}
+            {somaPor(saiP, 'forma_pagamento').map(([k, v]) => (
+              <div key={k} className="linha item"><span>{k}</span><span>{fmt(v)}</span></div>
+            ))}
+          </div>
+
+          <div className="card">
             <h2>Saídas por categoria</h2>
             {somaPor(saiP, 'categoria').length === 0 && <p className="vazio">Nenhuma saída no período.</p>}
             {somaPor(saiP, 'categoria').map(([k, v]) => (
@@ -283,6 +388,7 @@ export default function Financeiro({ perfil }) {
             <div className="linha">
               <h2>Exportar</h2>
               <div className="acoes">
+                <button className="btn" onClick={() => setImprimindo(true)}>Imprimir relatório</button>
                 <button className="btn btn-sec" onClick={copiarRelatorio}>Copiar texto</button>
                 <button className="btn" onClick={exportarCsv}>Baixar CSV</button>
               </div>
@@ -358,6 +464,11 @@ export default function Financeiro({ perfil }) {
                   {CATEGORIAS.map((c) => <option key={c}>{c}</option>)}
                 </select>
               </label>
+              <label>Forma de pagamento
+                <select value={sf.forma} onChange={(e) => setSf({ ...sf, forma: e.target.value })}>
+                  {FORMAS.map((f) => <option key={f}>{f}</option>)}
+                </select>
+              </label>
               <label>Valor (R$) <input type="number" step="0.01" min="0" value={sf.valor} onChange={(e) => setSf({ ...sf, valor: e.target.value })} required /></label>
               <label>Comprovante (foto ou PDF)
                 <input type="file" accept="image/*,application/pdf" onChange={(e) => setSf({ ...sf, arquivo: e.target.files[0] || null })} />
@@ -373,7 +484,7 @@ export default function Financeiro({ perfil }) {
               <div key={s.id} className="item linha">
                 <div>
                   <strong>{s.descricao}</strong>
-                  <div className="muted">{dataBR(s.data)} · {s.categoria}</div>
+                  <div className="muted">{dataBR(s.data)} · {s.forma_pagamento || 'sem forma'} · {s.categoria}</div>
                   {s.comprovante_path && (
                     links[s.id]
                       ? <a href={links[s.id]} target="_blank" rel="noreferrer">Abrir comprovante</a>
