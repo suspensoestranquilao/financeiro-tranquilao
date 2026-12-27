@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { supabase, fmt, hojeISO, dataBR, erroLegivel } from '../supabase.js';
-import { avisarSeOSPaga } from '../notificar.js';
 
 const STATUS = {
   orcado: 'Orçado',
@@ -81,7 +80,6 @@ export default function OrdensServico({ perfil }) {
     if (error) return setErro(erroLegivel(error));
     setPagando(null);
     carregar();
-    avisarSeOSPaga(o.id);
   }
 
   const veiculosDoCliente = veiculos.filter((v) => v.cliente_id === form.cliente_id);

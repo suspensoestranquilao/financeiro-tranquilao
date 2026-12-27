@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
 import { supabase, fmt, hojeISO, dataBR, erroLegivel } from '../supabase.js';
-import { avisarSeOSPaga } from '../notificar.js';
 
 const FORMAS = ['Pix', 'Dinheiro', 'Cartão', 'Transferência', 'Outro'];
 const CATEGORIAS = ['Peças', 'Aluguel', 'Energia / água', 'Salários', 'Impostos', 'Transporte', 'Outros'];
@@ -152,7 +151,6 @@ export default function Financeiro({ perfil }) {
     setEnviando(false);
     if (error) return setErro(erroLegivel(error));
     setRf({ data: hojeISO(), cliente_id: '', os_id: '', valor: '', forma: 'Pix' });
-    if (osId) avisarSeOSPaga(osId);
     setMsg('Entrada lançada.');
     carregar();
   }
