@@ -1,3 +1,10 @@
+// Ativa logo e assume a página, para o app instalado usar a versão nova
+self.addEventListener('install', () => self.skipWaiting());
+self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
+
+// Sem um manipulador de rede, o Chrome não abre o app instalado em tela cheia
+self.addEventListener('fetch', () => {});
+
 // Recebe o aviso de pagamento e mostra a notificação, mesmo com o app fechado
 self.addEventListener('push', (e) => {
   let dados = { title: 'Pagamento recebido', body: 'Uma ordem de serviço foi paga' };
