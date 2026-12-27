@@ -5,7 +5,7 @@ self.addEventListener('push', (e) => {
   e.waitUntil(
     self.registration.showNotification(dados.title, {
       body: dados.body,
-      icon: '/logo.png',
+      icon: '/icon-192.png',
       tag: 'pagamento',
       renotify: true,
     })
