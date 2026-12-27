@@ -118,3 +118,8 @@ textarea { font: inherit; color: var(--texto); background: #fff; border: 1px sol
   .linha-item { grid-template-columns: 1fr 60px 90px 36px; }
   .linha-item .subtotal { grid-column: 1 / -1; text-align: left; }
 }
+
+/* Histórico de serviços do cliente */
+.historico { margin-top: 10px; padding: 10px 12px; border-left: 3px solid var(--dourado); background: #fafaf8; border-radius: 8px; }
+.linha-hist { padding: 8px 0; border-bottom: 1px solid var(--linha); }
+.linha-hist:last-child { border-bottom: none; }

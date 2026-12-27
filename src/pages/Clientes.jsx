@@ -1,7 +1,52 @@
 import { useEffect, useState } from 'react';
-import { supabase, erroLegivel } from '../supabase.js';
+import { supabase, erroLegivel, fmt, dataBR } from '../supabase.js';
 
 const vazio = { nome: '', telefone: '', observacoes: '' };
+
+const STATUS_OS = {
+  orcado: 'Orçado',
+  em_execucao: 'Em execução',
+  concluido: 'Concluído',
+  cancelado: 'Cancelado',
+};
+
+const pagoDe = (o) => (o.recebimentos || []).reduce((s, r) => s + Number(r.valor), 0);
+
+// Histórico de serviços de um cliente: todas as ordens dele, da mais recente para a mais antiga
+function HistoricoCliente({ ordens }) {
+  if (ordens.length === 0) {
+    return <p className="muted">Nenhum serviço registrado para este cliente ainda.</p>;
+  }
+  const lista = [...ordens].sort((a, b) => (a.data < b.data ? 1 : -1));
+  const ativas = lista.filter((o) => o.status !== 'cancelado');
+  const faturado = ativas.reduce((s, o) => s + Number(o.valor_total), 0);
+  const recebido = lista.reduce((s, o) => s + pagoDe(o), 0);
+  const emAberto = ativas.reduce((s, o) => s + Math.max(0, Number(o.valor_total) - pagoDe(o)), 0);
+
+  return (
+    <div className="historico">
+      <p className="muted">
+        {lista.length} serviço(s) · faturado {fmt(faturado)} · recebido {fmt(recebido)} · em aberto {fmt(emAberto)}
+      </p>
+      {lista.map((o) => {
+        const saldo = Number(o.valor_total) - pagoDe(o);
+        const veiculo = o.veiculos ? ` · ${o.veiculos.placa || 's/ placa'} ${o.veiculos.modelo || ''}` : '';
+        return (
+          <div key={o.id} className="linha-hist">
+            <strong>{dataBR(o.data)} · #{o.numero}</strong> {o.descricao}
+            <span className="muted">{veiculo}{o.orcamentos ? ` · orçamento #${o.orcamentos.numero}` : ''}</span>
+            <div>
+              <span className="tag">{STATUS_OS[o.status]}</span>
+              {o.status === 'cancelado'
+                ? <span className="muted">cancelado</span>
+                : <span className={`tag ${saldo <= 0 ? 'ok' : 'warn'}`}>{fmt(o.valor_total)} · {saldo <= 0 ? 'paga' : `saldo ${fmt(saldo)}`}</span>}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
 
 export default function Clientes({ perfil }) {
   const [clientes, setClientes] = useState([]);
@@ -10,16 +55,23 @@ export default function Clientes({ perfil }) {
   const [form, setForm] = useState(vazio);
   const [editandoId, setEditandoId] = useState(null);
   const [novoVeiculo, setNovoVeiculo] = useState({}); // { [clienteId]: { placa, modelo } }
+  const [ordens, setOrdens] = useState([]);
+  const [historicoId, setHistoricoId] = useState(null); // cliente com o histórico aberto
   const [erro, setErro] = useState('');
 
   async function carregar() {
-    const [c, v] = await Promise.all([
+    const [c, v, o] = await Promise.all([
       supabase.from('clientes').select('*').order('nome'),
       supabase.from('veiculos').select('*').order('created_at'),
+      supabase
+        .from('ordens_servico')
+        .select('id, numero, cliente_id, descricao, status, valor_total, data, veiculos(placa, modelo), orcamentos(numero), recebimentos(valor)')
+        .order('data', { ascending: false }),
     ]);
-    if (c.error || v.error) return setErro(erroLegivel(c.error || v.error));
+    if (c.error || v.error || o.error) return setErro(erroLegivel(c.error || v.error || o.error));
     setClientes(c.data);
     setVeiculos(v.data);
+    setOrdens(o.data);
   }
 
   useEffect(() => { carregar(); }, []);
@@ -105,6 +157,9 @@ export default function Clientes({ perfil }) {
                 <div className="muted">{c.telefone || 'Sem telefone'}{c.observacoes ? ` · ${c.observacoes}` : ''}</div>
               </div>
               <div className="acoes">
+                <button className="btn btn-sec" onClick={() => setHistoricoId(historicoId === c.id ? null : c.id)}>
+                  Histórico ({ordens.filter((o) => o.cliente_id === c.id).length})
+                </button>
                 <button className="btn btn-sec" onClick={() => editar(c)}>Editar</button>
                 {perfil.papel === 'dono' && (
                   <button className={c.__armado ? 'btn btn-perigo' : 'btn btn-sec'} onClick={() => excluirCliente(c)}>
@@ -113,6 +168,8 @@ export default function Clientes({ perfil }) {
                 )}
               </div>
             </div>
+
+            {historicoId === c.id && <HistoricoCliente ordens={ordens.filter((o) => o.cliente_id === c.id)} />}
 
             <div className="veiculos">
               {veiculos.filter((v) => v.cliente_id === c.id).map((v) => (
