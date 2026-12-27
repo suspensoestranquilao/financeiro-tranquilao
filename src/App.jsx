@@ -4,6 +4,7 @@ import Login from './pages/Login.jsx';
 import Clientes from './pages/Clientes.jsx';
 import OrdensServico from './pages/OrdensServico.jsx';
 import Orcamentos from './pages/Orcamentos.jsx';
+import AvisosPush from './components/AvisosPush.jsx';
 import Financeiro from './pages/Financeiro.jsx';
 import Equipe from './pages/Equipe.jsx';
 
@@ -82,6 +83,7 @@ export default function App() {
         <img className="logo-topo" src="/logo.png" alt="Suspensões Tranquilão" />
         <div className="topo-direita">
           <span className="muted">{perfil.nome || sessao.user.email} · {perfil.papel === 'dono' ? 'dono' : 'funcionário'}</span>
+          <AvisosPush perfilId={perfil.id} />
           {sair}
         </div>
       </header>

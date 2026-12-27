@@ -1,0 +1,9 @@
+{
+  "name": "Financeiro Tranquilão",
+  "short_name": "Tranquilão",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#f5f4f1",
+  "theme_color": "#101010",
+  "icons": [{ "src": "/logo.png", "sizes": "1200x400", "type": "image/png" }]
+}
