@@ -35,6 +35,7 @@ function HistoricoCliente({ ordens }) {
           <div key={o.id} className="linha-hist">
             <strong>{dataBR(o.data)} · #{o.numero}</strong> {o.descricao}
             <span className="muted">{veiculo}{o.orcamentos ? ` · orçamento #${o.orcamentos.numero}` : ''}</span>
+            {o.observacoes && <div className="pendente">{o.observacoes}</div>}
             <div>
               <span className="tag">{STATUS_OS[o.status]}</span>
               {o.status === 'cancelado'
@@ -65,7 +66,7 @@ export default function Clientes({ perfil }) {
       supabase.from('veiculos').select('*').order('created_at'),
       supabase
         .from('ordens_servico')
-        .select('id, numero, cliente_id, descricao, status, valor_total, data, veiculos(placa, modelo), orcamentos(numero), recebimentos(valor)')
+        .select('id, numero, cliente_id, descricao, observacoes, status, valor_total, data, veiculos(placa, modelo), orcamentos(numero), recebimentos(valor)')
         .order('data', { ascending: false }),
     ]);
     if (c.error || v.error || o.error) return setErro(erroLegivel(c.error || v.error || o.error));

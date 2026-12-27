@@ -126,3 +126,9 @@ textarea { font: inherit; color: var(--texto); background: #fff; border: 1px sol
 
 /* Ordem aberta pelo aviso de pagamento */
 .item.destaque { outline: 3px solid var(--dourado); outline-offset: 2px; }
+
+/* Aprovação com itens executados / pendentes */
+.aprovacao { margin-top: 12px; padding: 12px; border: 1px solid #f0b000; border-radius: 10px; background: #fffbea; }
+.aprovacao h2 { margin-bottom: 4px; }
+.check-item { flex-direction: row; align-items: center; gap: 8px; color: inherit; font-size: 14px; margin: 6px 0; }
+.pendente { color: #b45309; font-size: 13px; margin-top: 2px; }

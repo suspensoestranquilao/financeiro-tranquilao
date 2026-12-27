@@ -155,6 +155,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
                   <strong>#{o.numero} · {o.clientes?.nome}</strong>
                   {o.orcamentos && <span className="tag">Do orçamento #{o.orcamentos.numero}</span>}
                   <div>{o.descricao}</div>
+                  {o.observacoes && <div className="pendente">{o.observacoes}</div>}
                   <div className="muted">
                     {o.veiculos ? `${o.veiculos.placa || 's/ placa'} ${o.veiculos.modelo || ''} · ` : ''}
                     {dataBR(o.data)} · {fmt(o.valor_total)}

@@ -22,6 +22,7 @@ export default function Orcamentos({ aoAprovar }) {
   const [armadoId, setArmadoId] = useState(null);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
+  const [aprovando, setAprovando] = useState(null); // { orc, marcados: { [itemId]: bool } }
 
   async function carregar() {
     const [c, v, o] = await Promise.all([
@@ -138,10 +139,18 @@ export default function Orcamentos({ aoAprovar }) {
     }
   }
 
-  async function aprovar(o) {
+  function abrirAprovacao(o) {
     setErro('');
-    const { error } = await supabase.rpc('aprovar_orcamento', { p_id: o.id });
+    setAprovando({ orc: o, marcados: Object.fromEntries((o.orcamento_itens || []).map((i) => [i.id, true])) });
+  }
+
+  async function confirmarAprovacao(o) {
+    const executados = (o.orcamento_itens || []).filter((i) => aprovando?.marcados[i.id]).map((i) => i.id);
+    if (executados.length === 0) return setErro('Marque pelo menos um item como executado.');
+    setErro('');
+    const { error } = await supabase.rpc('aprovar_orcamento', { p_id: o.id, p_executados: executados });
     if (error) return setErro(erroLegivel(error));
+    setAprovando(null);
     carregar();
     aoAprovar?.();
   }
@@ -345,7 +354,7 @@ export default function Orcamentos({ aoAprovar }) {
               <div className="acoes">
                 <button className="btn btn-sec" onClick={() => setImpressao(o)}>Imprimir</button>
                 {aberto && <button className="btn btn-sec" onClick={() => { setErro(''); editar(o); }}>Editar</button>}
-                {aberto && <button className="btn" onClick={() => aprovar(o)}>Aprovado</button>}
+                {aberto && <button className="btn" onClick={() => abrirAprovacao(o)}>Aprovado</button>}
                 {aberto && (
                   <button className={armadoId === o.id ? 'btn btn-perigo' : 'btn btn-sec'} onClick={() => excluir(o)}>
                     {armadoId === o.id ? 'Confirmar exclusão' : 'Recusar e excluir'}
@@ -353,6 +362,28 @@ export default function Orcamentos({ aoAprovar }) {
                 )}
               </div>
             </div>
+
+            {aprovando?.orc.id === o.id && (
+              <div className="aprovacao">
+                <h2>Quais itens foram executados?</h2>
+                <p className="muted">Desmarque os itens que não foram feitos. Eles ficam como pendentes na ordem de serviço.</p>
+                {[...(o.orcamento_itens || [])].sort((a, b) => a.ordem - b.ordem).map((i) => (
+                  <label key={i.id} className="check-item">
+                    <input
+                      type="checkbox"
+                      checked={!!aprovando.marcados[i.id]}
+                      onChange={(e) => setAprovando((a) => ({ ...a, marcados: { ...a.marcados, [i.id]: e.target.checked } }))}
+                    />
+                    <span>{i.descricao} · {fmt(i.quantidade * i.valor_unitario)}</span>
+                  </label>
+                ))}
+                <p><strong>Executado: {fmt(totalDe((o.orcamento_itens || []).filter((i) => aprovando.marcados[i.id])))}</strong></p>
+                <div className="linha">
+                  <button className="btn" onClick={() => confirmarAprovacao(o)}>Confirmar aprovação</button>
+                  <button className="btn btn-sec" onClick={() => setAprovando(null)}>Cancelar</button>
+                </div>
+              </div>
+            )}
           </div>
         );
       })}
