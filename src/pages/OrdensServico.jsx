@@ -20,6 +20,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
   const [filtroStatus, setFiltroStatus] = useState('ativas');
   const [pagando, setPagando] = useState(null); // { id, forma, data }
   const [erro, setErro] = useState('');
+  const [impressao, setImpressao] = useState(null); // ordem em visualização de impressão
 
   async function carregar() {
     const [c, v, o] = await Promise.all([
@@ -100,6 +101,52 @@ export default function OrdensServico({ perfil, osAlvo }) {
     return o.status === filtroStatus;
   });
 
+  // ---------- Visualização de impressão ----------
+  if (impressao) {
+    const o = impressao;
+    const pago = (o.recebimentos || []).reduce((s, r) => s + Number(r.valor), 0);
+    const saldo = Number(o.valor_total) - pago;
+    return (
+      <div>
+        <div className="linha no-print">
+          <button className="btn" onClick={() => window.print()}>Imprimir</button>
+          <button className="btn btn-sec" onClick={() => setImpressao(null)}>Voltar</button>
+        </div>
+        <div className="print-area card">
+          <div className="cab-impressao">
+            <div>
+              <h2>Suspensões Tranquilão</h2>
+              <div className="muted">Ordem de serviço nº {o.numero}</div>
+            </div>
+            <div className="direita">
+              <div>Data: {dataBR(o.data)}</div>
+              {o.orcamentos && <div>Orçamento nº {o.orcamentos.numero}</div>}
+            </div>
+          </div>
+          <div className="bloco-cliente">
+            <strong>Cliente:</strong> {o.clientes?.nome}
+            {o.veiculos && <div><strong>Veículo:</strong> {o.veiculos.placa || 's/ placa'} {o.veiculos.modelo || ''}</div>}
+          </div>
+          <h2 className="sec">Serviços executados</h2>
+          <ul>
+            {o.descricao.split('; ').map((d, idx) => <li key={idx}>{d}</li>)}
+          </ul>
+          {o.observacoes && (
+            <p className="pendente-impressao"><strong>Pendente:</strong> {o.observacoes.replace('PENDENTE (não executado): ', '')}</p>
+          )}
+          <table className="tabela-impressao">
+            <tbody>
+              <tr><td>Valor total</td><td className="num">{fmt(o.valor_total)}</td></tr>
+              <tr><td>Já pago</td><td className="num">{fmt(pago)}</td></tr>
+              <tr><td><strong>Saldo</strong></td><td className="num"><strong>{fmt(Math.max(0, saldo))}</strong></td></tr>
+            </tbody>
+          </table>
+          <p className="muted">Status: {STATUS[o.status]}</p>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div>
       <form className="card" onSubmit={criarOS}>
@@ -167,6 +214,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
                   </div>
                 </div>
                 <div className="acoes">
+                  <button className="btn btn-sec" onClick={() => setImpressao(o)}>Imprimir</button>
                   <select value={o.status} onChange={(e) => mudarStatus(o, e.target.value)}>
                     {Object.entries(STATUS).map(([k, nome]) => <option key={k} value={k}>{nome}</option>)}
                   </select>
