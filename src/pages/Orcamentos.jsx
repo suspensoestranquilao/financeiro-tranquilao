@@ -2,8 +2,6 @@ import { useEffect, useState } from 'react';
 import { supabase, fmt, hojeISO, dataBR, erroLegivel } from '../supabase.js';
 import SeletorAmortecedor from '../components/SeletorAmortecedor.jsx';
 
-const FORMAS = ['Pix', 'Dinheiro', 'Cartão', 'Transferência', 'Outro'];
-
 const novoItem = () => ({ key: Math.random().toString(36).slice(2), descricao: '', quantidade: 1, valor_unitario: '' });
 const NOVO_CLIENTE = '__novo__';
 const vazio = () => ({
@@ -14,14 +12,13 @@ const vazio = () => ({
 const totalDe = (itens) =>
   (itens || []).reduce((s, i) => s + (Number(i.quantidade) || 0) * (Number(i.valor_unitario) || 0), 0);
 
-export default function Orcamentos() {
+export default function Orcamentos({ aoAprovar }) {
   const [clientes, setClientes] = useState([]);
   const [veiculos, setVeiculos] = useState([]);
   const [lista, setLista] = useState([]);
   const [filtro, setFiltro] = useState('abertos');
   const [form, setForm] = useState(null); // null = lista; objeto = editor
   const [impressao, setImpressao] = useState(null); // orçamento em visualização de impressão
-  const [pagando, setPagando] = useState(null); // { id, forma, data }
   const [armadoId, setArmadoId] = useState(null);
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
@@ -141,16 +138,12 @@ export default function Orcamentos() {
     }
   }
 
-  async function confirmarPagamento(o) {
+  async function aprovar(o) {
     setErro('');
-    const { error } = await supabase.rpc('pagar_orcamento', {
-      p_id: o.id,
-      p_forma: pagando.forma,
-      p_data: pagando.data,
-    });
+    const { error } = await supabase.rpc('aprovar_orcamento', { p_id: o.id });
     if (error) return setErro(erroLegivel(error));
-    setPagando(null);
     carregar();
+    aoAprovar?.();
   }
 
   async function excluir(o) {
@@ -309,7 +302,7 @@ export default function Orcamentos() {
 
   // ---------- Lista ----------
   const listaFiltrada = lista.filter((o) =>
-    filtro === 'todos' ? true : filtro === 'abertos' ? o.status === 'aberto' : o.status === 'pago'
+    filtro === 'todos' ? true : filtro === 'abertos' ? o.status !== 'pago' : o.status === 'pago'
   );
 
   return (
@@ -332,6 +325,7 @@ export default function Orcamentos() {
       {listaFiltrada.map((o) => {
         const total = totalDe(o.orcamento_itens);
         const aberto = o.status === 'aberto';
+        const aprovado = o.status === 'aprovado';
         return (
           <div key={o.id} className="item">
             <div className="linha">
@@ -341,12 +335,17 @@ export default function Orcamentos() {
                   {dataBR(o.data)}{o.validade ? ` · válido até ${dataBR(o.validade)}` : ''}
                   {o.veiculos ? ` · ${o.veiculos.placa || 's/ placa'} ${o.veiculos.modelo || ''}` : ''}
                 </div>
-                <div>{fmt(total)} <span className={`tag ${aberto ? 'warn' : 'ok'}`}>{aberto ? 'Em aberto' : `Pago em ${dataBR(o.pago_em)} (${o.forma_pagamento})`}</span></div>
+                <div>
+                  {fmt(total)}{' '}
+                  {aberto && <span className="tag warn">Em aberto</span>}
+                  {aprovado && <span className="tag ok">Aprovado · na aba de ordens de serviço</span>}
+                  {o.status === 'pago' && <span className="tag ok">{`Pago em ${dataBR(o.pago_em)} (${o.forma_pagamento})`}</span>}
+                </div>
               </div>
               <div className="acoes">
                 <button className="btn btn-sec" onClick={() => setImpressao(o)}>Imprimir</button>
                 {aberto && <button className="btn btn-sec" onClick={() => { setErro(''); editar(o); }}>Editar</button>}
-                {aberto && <button className="btn" onClick={() => setPagando({ id: o.id, forma: 'Pix', data: hojeISO() })}>Marcar como pago</button>}
+                {aberto && <button className="btn" onClick={() => aprovar(o)}>Aprovado</button>}
                 {aberto && (
                   <button className={armadoId === o.id ? 'btn btn-perigo' : 'btn btn-sec'} onClick={() => excluir(o)}>
                     {armadoId === o.id ? 'Confirmar exclusão' : 'Recusar e excluir'}
@@ -354,17 +353,6 @@ export default function Orcamentos() {
                 )}
               </div>
             </div>
-
-            {pagando?.id === o.id && (
-              <div className="linha pequeno">
-                <select value={pagando.forma} onChange={(e) => setPagando({ ...pagando, forma: e.target.value })}>
-                  {FORMAS.map((f) => <option key={f}>{f}</option>)}
-                </select>
-                <input type="date" value={pagando.data} onChange={(e) => setPagando({ ...pagando, data: e.target.value })} />
-                <button className="btn" onClick={() => confirmarPagamento(o)}>Confirmar pagamento de {fmt(total)}</button>
-                <button className="btn btn-sec" onClick={() => setPagando(null)}>Cancelar</button>
-              </div>
-            )}
           </div>
         );
       })}

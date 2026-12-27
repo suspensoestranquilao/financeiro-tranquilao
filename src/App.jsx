@@ -93,7 +93,7 @@ export default function App() {
         ))}
       </nav>
       <main className="conteudo">
-        <Componente perfil={perfil} />
+        <Componente perfil={perfil} aoAprovar={() => setAba('os')} />
       </main>
     </div>
   );

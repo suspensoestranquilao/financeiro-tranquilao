@@ -8,6 +8,8 @@ const STATUS = {
   cancelado: 'Cancelado',
 };
 
+const FORMAS = ['Pix', 'Dinheiro', 'Cartão', 'Transferência', 'Outro'];
+
 const vazio = { cliente_id: '', veiculo_id: '', descricao: '', valor_total: '', data: hojeISO() };
 
 export default function OrdensServico({ perfil }) {
@@ -16,13 +18,17 @@ export default function OrdensServico({ perfil }) {
   const [ordens, setOrdens] = useState([]);
   const [form, setForm] = useState(vazio);
   const [filtroStatus, setFiltroStatus] = useState('ativas');
+  const [pagando, setPagando] = useState(null); // { id, forma, data }
   const [erro, setErro] = useState('');
 
   async function carregar() {
     const [c, v, o] = await Promise.all([
       supabase.from('clientes').select('id, nome').order('nome'),
       supabase.from('veiculos').select('id, cliente_id, placa, modelo'),
-      supabase.from('ordens_servico').select('*, clientes(nome), veiculos(placa, modelo)').order('created_at', { ascending: false }),
+      supabase
+        .from('ordens_servico')
+        .select('*, clientes(nome), veiculos(placa, modelo), orcamentos(numero), recebimentos(valor)')
+        .order('created_at', { ascending: false }),
     ]);
     const primeiroErro = c.error || v.error || o.error;
     if (primeiroErro) return setErro(erroLegivel(primeiroErro));
@@ -61,6 +67,18 @@ export default function OrdensServico({ perfil }) {
   async function excluirOS(os) {
     const { error } = await supabase.from('ordens_servico').delete().eq('id', os.id);
     if (error) return setErro(erroLegivel(error));
+    carregar();
+  }
+
+  async function confirmarPagamento(o) {
+    setErro('');
+    const { error } = await supabase.rpc('pagar_ordem', {
+      p_id: o.id,
+      p_forma: pagando.forma,
+      p_data: pagando.data,
+    });
+    if (error) return setErro(erroLegivel(error));
+    setPagando(null);
     carregar();
   }
 
@@ -116,28 +134,55 @@ export default function OrdensServico({ perfil }) {
           </select>
         </div>
         {listaFiltrada.length === 0 && <p className="vazio">Nenhuma ordem nesse filtro.</p>}
-        {listaFiltrada.map((o) => (
-          <div key={o.id} className="item">
-            <div className="linha">
-              <div>
-                <strong>#{o.numero} · {o.clientes?.nome}</strong>
-                <div>{o.descricao}</div>
-                <div className="muted">
-                  {o.veiculos ? `${o.veiculos.placa || 's/ placa'} ${o.veiculos.modelo || ''} · ` : ''}
-                  {dataBR(o.data)} · {fmt(o.valor_total)}
+        {listaFiltrada.map((o) => {
+          const pago = (o.recebimentos || []).reduce((s, r) => s + Number(r.valor), 0);
+          const saldo = Number(o.valor_total) - pago;
+          const podePagar = saldo > 0 && o.status !== 'cancelado';
+          return (
+            <div key={o.id} className="item">
+              <div className="linha">
+                <div>
+                  <strong>#{o.numero} · {o.clientes?.nome}</strong>
+                  {o.orcamentos && <span className="tag">Do orçamento #{o.orcamentos.numero}</span>}
+                  <div>{o.descricao}</div>
+                  <div className="muted">
+                    {o.veiculos ? `${o.veiculos.placa || 's/ placa'} ${o.veiculos.modelo || ''} · ` : ''}
+                    {dataBR(o.data)} · {fmt(o.valor_total)}
+                  </div>
+                  <div>
+                    {saldo <= 0
+                      ? <span className="tag ok">Paga</span>
+                      : <span className="tag warn">Pago {fmt(pago)} · saldo {fmt(saldo)}</span>}
+                  </div>
+                </div>
+                <div className="acoes">
+                  <select value={o.status} onChange={(e) => mudarStatus(o, e.target.value)}>
+                    {Object.entries(STATUS).map(([k, nome]) => <option key={k} value={k}>{nome}</option>)}
+                  </select>
+                  {podePagar && (
+                    <button className="btn" onClick={() => { setErro(''); setPagando({ id: o.id, forma: 'Pix', data: hojeISO() }); }}>
+                      Confirmar pagamento
+                    </button>
+                  )}
+                  {perfil.papel === 'dono' && !o.orcamento_id && (
+                    <button className="btn btn-sec" onClick={() => excluirOS(o)}>Excluir</button>
+                  )}
                 </div>
               </div>
-              <div className="acoes">
-                <select value={o.status} onChange={(e) => mudarStatus(o, e.target.value)}>
-                  {Object.entries(STATUS).map(([k, nome]) => <option key={k} value={k}>{nome}</option>)}
-                </select>
-                {perfil.papel === 'dono' && (
-                  <button className="btn btn-sec" onClick={() => excluirOS(o)}>Excluir</button>
-                )}
-              </div>
+
+              {pagando?.id === o.id && (
+                <div className="linha pequeno">
+                  <select value={pagando.forma} onChange={(e) => setPagando({ ...pagando, forma: e.target.value })}>
+                    {FORMAS.map((f) => <option key={f}>{f}</option>)}
+                  </select>
+                  <input type="date" value={pagando.data} onChange={(e) => setPagando({ ...pagando, data: e.target.value })} />
+                  <button className="btn" onClick={() => confirmarPagamento(o)}>Confirmar pagamento de {fmt(saldo)}</button>
+                  <button className="btn btn-sec" onClick={() => setPagando(null)}>Cancelar</button>
+                </div>
+              )}
             </div>
-          </div>
-        ))}
+          );
+        })}
       </div>
     </div>
   );
