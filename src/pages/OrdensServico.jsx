@@ -23,6 +23,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
   const [impressao, setImpressao] = useState(null); // ordem em visualização de impressão
   const [editando, setEditando] = useState(null); // { id, mecanico_id, veiculo_id, data, descricao, observacoes }
   const [mecanicos, setMecanicos] = useState([]);
+  const [servicos, setServicos] = useState(null); // { os, marcados: { [itemId]: bool } }
 
   async function carregar() {
     const [c, v, o] = await Promise.all([
@@ -30,7 +31,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
       supabase.from('veiculos').select('id, cliente_id, placa, modelo'),
       supabase
         .from('ordens_servico')
-        .select('*, clientes(nome), veiculos(placa, modelo), orcamentos(numero), recebimentos(valor), mecanicos!ordens_servico_mecanico_id_fkey(nome)')
+        .select('*, clientes(nome), veiculos(placa, modelo), orcamentos(numero), recebimentos(valor), mecanicos!ordens_servico_mecanico_id_fkey(nome), os_itens(id, descricao, valor, executado, ordem)')
         .order('created_at', { ascending: false }),
     ]);
     const primeiroErro = c.error || v.error || o.error;
@@ -55,6 +56,21 @@ export default function OrdensServico({ perfil, osAlvo }) {
       descricao: o.descricao,
       observacoes: o.observacoes || '',
     });
+  }
+
+  function abrirServicos(o) {
+    setErro('');
+    setServicos({ os: o, marcados: Object.fromEntries((o.os_itens || []).map((i) => [i.id, i.executado])) });
+  }
+
+  async function salvarServicos() {
+    const ids = Object.entries(servicos.marcados).filter(([, v]) => v).map(([k]) => k);
+    if (ids.length === 0) return setErro('Mantenha pelo menos um serviço executado.');
+    setErro('');
+    const { error } = await supabase.rpc('atualizar_servicos_os', { p_os_id: servicos.os.id, p_executados: ids });
+    if (error) return setErro(erroLegivel(error));
+    setServicos(null);
+    carregar();
   }
 
   async function salvarEdicao() {
@@ -254,6 +270,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
                 </div>
                 <div className="acoes">
                   {podeEditar && <button className="btn btn-sec" onClick={() => abrirEdicao(o)}>Editar</button>}
+                  {podeEditar && o.status !== 'cancelado' && <button className="btn btn-sec" onClick={() => abrirServicos(o)}>Serviços</button>}
                   <button className="btn btn-sec" onClick={() => setImpressao(o)}>Imprimir</button>
                   {podeEditar && (
                     <select value={o.status} onChange={(e) => mudarStatus(o, e.target.value)}>
@@ -302,6 +319,31 @@ export default function OrdensServico({ perfil, osAlvo }) {
                   <div className="linha">
                     <button className="btn" onClick={salvarEdicao}>Salvar</button>
                     <button className="btn btn-sec" onClick={() => setEditando(null)}>Cancelar</button>
+                  </div>
+                </div>
+              )}
+
+              {servicos?.os.id === o.id && (
+                <div className="aprovacao">
+                  <h2>Serviços da OS #{o.numero}</h2>
+                  <p className="muted">
+                    Desmarque o que o cliente desistiu: vai para a observação como pendente. Só dá para tirar serviços que ainda não foram pagos.
+                  </p>
+                  {[...(o.os_itens || [])].sort((a, b) => a.ordem - b.ordem).map((i) => (
+                    <label key={i.id} className="check-item">
+                      <input
+                        type="checkbox"
+                        checked={!!servicos.marcados[i.id]}
+                        onChange={(e) => setServicos((s) => ({ ...s, marcados: { ...s.marcados, [i.id]: e.target.checked } }))}
+                      />
+                      <span>{i.descricao} · {fmt(i.valor)}</span>
+                    </label>
+                  ))}
+                  <p><strong>Total executado: {fmt((o.os_itens || []).filter((i) => servicos.marcados[i.id]).reduce((s, i) => s + Number(i.valor), 0))}</strong></p>
+                  {erro && <p className="erro">{erro}</p>}
+                  <div className="linha">
+                    <button className="btn" onClick={salvarServicos}>Salvar serviços</button>
+                    <button className="btn btn-sec" onClick={() => setServicos(null)}>Cancelar</button>
                   </div>
                 </div>
               )}
