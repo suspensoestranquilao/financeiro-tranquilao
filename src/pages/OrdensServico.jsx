@@ -149,6 +149,10 @@ export default function OrdensServico({ perfil, osAlvo }) {
   const listaFiltrada = ordens.filter((o) => {
     if (filtroStatus === 'todas') return true;
     if (filtroStatus === 'ativas') return o.status === 'orcado' || o.status === 'em_execucao';
+    if (filtroStatus === 'pagas') {
+      const pago = (o.recebimentos || []).reduce((s, r) => s + Number(r.valor), 0);
+      return o.status !== 'cancelado' && Number(o.valor_total) - pago <= 0;
+    }
     return o.status === filtroStatus;
   });
 
@@ -241,6 +245,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
           <select value={filtroStatus} onChange={(e) => setFiltroStatus(e.target.value)}>
             <option value="ativas">Em aberto</option>
             <option value="todas">Todas</option>
+            <option value="pagas">Pagas</option>
             {Object.entries(STATUS).map(([k, nome]) => <option key={k} value={k}>{nome}</option>)}
           </select>
         </div>
