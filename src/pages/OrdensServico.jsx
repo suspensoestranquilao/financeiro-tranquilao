@@ -30,7 +30,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
       supabase.from('veiculos').select('id, cliente_id, placa, modelo'),
       supabase
         .from('ordens_servico')
-        .select('*, clientes(nome), veiculos(placa, modelo), orcamentos(numero), recebimentos(valor), perfis!ordens_servico_mecanico_id_fkey(nome)')
+        .select('*, clientes(nome), veiculos(placa, modelo), orcamentos(numero), recebimentos(valor), mecanicos!ordens_servico_mecanico_id_fkey(nome)')
         .order('created_at', { ascending: false }),
     ]);
     const primeiroErro = c.error || v.error || o.error;
@@ -38,7 +38,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
     setClientes(c.data);
     setVeiculos(v.data);
     setOrdens(o.data);
-    const { data: pf } = await supabase.from('perfis').select('id, nome').order('nome');
+    const { data: pf } = await supabase.from('mecanicos').select('id, nome').eq('ativo', true).order('nome');
     setMecanicos(pf || []);
   }
 
@@ -240,7 +240,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
                   <strong>#{o.numero} · {o.clientes?.nome}</strong>
                   {o.orcamentos && <span className="tag">Do orçamento #{o.orcamentos.numero}</span>}
                   <div>{o.descricao}</div>
-                  <div className="muted">Mecânico: {o.perfis?.nome || 'não atribuído'}</div>
+                  <div className="muted">Mecânico: {o.mecanicos?.nome || 'não atribuído'}</div>
                   {o.observacoes && <div className="pendente">{o.observacoes}</div>}
                   <div className="muted">
                     {o.veiculos ? `${o.veiculos.placa || 's/ placa'} ${o.veiculos.modelo || ''} · ` : ''}

@@ -11,15 +11,16 @@ export default function Comissoes() {
   const [valores, setValores] = useState({}); // { [osId]: texto digitado }
   const [erro, setErro] = useState('');
   const [msg, setMsg] = useState('');
+  const [novoNome, setNovoNome] = useState('');
 
   async function carregar() {
     const [o, p] = await Promise.all([
       supabase
         .from('ordens_servico')
-        .select('id, numero, data, status, valor_total, comissao_valor, mecanico_id, clientes(nome), perfis!ordens_servico_mecanico_id_fkey(nome)')
+        .select('id, numero, data, status, valor_total, comissao_valor, mecanico_id, clientes(nome), mecanicos!ordens_servico_mecanico_id_fkey(nome)')
         .neq('status', 'cancelado')
         .order('data', { ascending: false }),
-      supabase.from('perfis').select('id, nome').order('nome'),
+      supabase.from('mecanicos').select('id, nome, ativo').order('nome'),
     ]);
     const primeiroErro = o.error || p.error;
     if (primeiroErro) return setErro(erroLegivel(primeiroErro));
@@ -29,6 +30,24 @@ export default function Comissoes() {
   }
 
   useEffect(() => { carregar(); }, []);
+
+  async function cadastrarMecanico() {
+    const nome = novoNome.trim();
+    if (!nome) return setErro('Digite o nome do mecânico.');
+    setErro('');
+    const { error } = await supabase.from('mecanicos').insert({ nome });
+    if (error) return setErro(erroLegivel(error));
+    setNovoNome('');
+    setMsg(`Mecânico ${nome} cadastrado.`);
+    carregar();
+  }
+
+  async function alternarAtivo(m) {
+    setErro('');
+    const { error } = await supabase.from('mecanicos').update({ ativo: !m.ativo }).eq('id', m.id);
+    if (error) return setErro(erroLegivel(error));
+    carregar();
+  }
 
   async function salvar(os) {
     const texto = String(valores[os.id] ?? '').trim();
@@ -62,6 +81,22 @@ export default function Comissoes() {
   return (
     <div>
       <div className="card">
+        <h2>Mecânicos</h2>
+        <p className="muted">Mecânicos não precisam de acesso ao sistema. Cadastre só o nome para calcular a comissão.</p>
+        <div className="linha">
+          <input value={novoNome} placeholder="Nome do mecânico" onChange={(e) => setNovoNome(e.target.value)} />
+          <button className="btn" onClick={cadastrarMecanico}>Cadastrar</button>
+        </div>
+        {mecanicos.map((m) => (
+          <div key={m.id} className="linha item">
+            <span>{m.nome} {!m.ativo && <span className="muted">(desativado)</span>}</span>
+            <button className="btn btn-sec" onClick={() => alternarAtivo(m)}>{m.ativo ? 'Desativar' : 'Reativar'}</button>
+          </div>
+        ))}
+        {mecanicos.length === 0 && <p className="muted">Nenhum mecânico cadastrado.</p>}
+      </div>
+
+      <div className="card">
         <h2>Comissão dos mecânicos</h2>
         <p className="muted">Digite a comissão de cada OS e saia do campo para salvar.</p>
         {erro && <p className="erro">{erro}</p>}
@@ -91,7 +126,7 @@ export default function Comissoes() {
             <div>
               <strong>{dataBR(o.data)} · OS #{o.numero}</strong> {o.clientes?.nome || ''}
               <div className="muted">
-                {STATUS_OS[o.status] || o.status} · mecânico: {o.perfis?.nome || 'não atribuído'} · valor {fmt(o.valor_total)}
+                {STATUS_OS[o.status] || o.status} · mecânico: {o.mecanicos?.nome || 'não atribuído'} · valor {fmt(o.valor_total)}
               </div>
             </div>
             <label>Comissão (R$)

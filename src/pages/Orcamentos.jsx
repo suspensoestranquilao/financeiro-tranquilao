@@ -39,7 +39,7 @@ export default function Orcamentos({ aoAprovar }) {
     setClientes(c.data);
     setVeiculos(v.data);
     setLista(o.data);
-    const { data: pf } = await supabase.from('perfis').select('id, nome').order('nome');
+    const { data: pf } = await supabase.from('mecanicos').select('id, nome').eq('ativo', true).order('nome');
     setMecanicos(pf || []);
   }
 
