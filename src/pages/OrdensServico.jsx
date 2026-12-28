@@ -21,6 +21,8 @@ export default function OrdensServico({ perfil, osAlvo }) {
   const [pagando, setPagando] = useState(null); // { id, forma, data }
   const [erro, setErro] = useState('');
   const [impressao, setImpressao] = useState(null); // ordem em visualização de impressão
+  const [editando, setEditando] = useState(null); // { id, mecanico_id, veiculo_id, data, descricao, observacoes }
+  const [mecanicos, setMecanicos] = useState([]);
 
   async function carregar() {
     const [c, v, o] = await Promise.all([
@@ -36,9 +38,42 @@ export default function OrdensServico({ perfil, osAlvo }) {
     setClientes(c.data);
     setVeiculos(v.data);
     setOrdens(o.data);
+    const { data: pf } = await supabase.from('perfis').select('id, nome').order('nome');
+    setMecanicos(pf || []);
   }
 
   useEffect(() => { carregar(); }, []);
+
+  function abrirEdicao(o) {
+    setErro('');
+    setEditando({
+      id: o.id,
+      cliente_id: o.cliente_id,
+      mecanico_id: o.mecanico_id || '',
+      veiculo_id: o.veiculo_id || '',
+      data: o.data,
+      descricao: o.descricao,
+      observacoes: o.observacoes || '',
+    });
+  }
+
+  async function salvarEdicao() {
+    if (!editando.descricao.trim()) return setErro('A descrição não pode ficar vazia.');
+    setErro('');
+    const { error } = await supabase
+      .from('ordens_servico')
+      .update({
+        mecanico_id: editando.mecanico_id || null,
+        veiculo_id: editando.veiculo_id || null,
+        data: editando.data,
+        descricao: editando.descricao.trim(),
+        observacoes: editando.observacoes.trim() || null,
+      })
+      .eq('id', editando.id);
+    if (error) return setErro(erroLegivel(error));
+    setEditando(null);
+    carregar();
+  }
 
   // Ao abrir pelo aviso: mostra todas as ordens e rola até a ordem certa
   useEffect(() => {
@@ -218,6 +253,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
                   </div>
                 </div>
                 <div className="acoes">
+                  {podeEditar && <button className="btn btn-sec" onClick={() => abrirEdicao(o)}>Editar</button>}
                   <button className="btn btn-sec" onClick={() => setImpressao(o)}>Imprimir</button>
                   {podeEditar && (
                     <select value={o.status} onChange={(e) => mudarStatus(o, e.target.value)}>
@@ -234,6 +270,41 @@ export default function OrdensServico({ perfil, osAlvo }) {
                   )}
                 </div>
               </div>
+
+              {editando?.id === o.id && (
+                <div className="aprovacao">
+                  <h2>Editar OS #{o.numero}</h2>
+                  <div className="grid">
+                    <label>Mecânico
+                      <select value={editando.mecanico_id} onChange={(e) => setEditando({ ...editando, mecanico_id: e.target.value })}>
+                        <option value="">Sem mecânico</option>
+                        {mecanicos.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+                      </select>
+                    </label>
+                    <label>Veículo
+                      <select value={editando.veiculo_id} onChange={(e) => setEditando({ ...editando, veiculo_id: e.target.value })}>
+                        <option value="">Sem veículo</option>
+                        {veiculos.filter((v) => v.cliente_id === editando.cliente_id).map((v) => (
+                          <option key={v.id} value={v.id}>{v.placa || 's/ placa'} {v.modelo ? `· ${v.modelo}` : ''}</option>
+                        ))}
+                      </select>
+                    </label>
+                    <label>Data <input type="date" value={editando.data} onChange={(e) => setEditando({ ...editando, data: e.target.value })} /></label>
+                  </div>
+                  <label>Descrição (serviços executados)
+                    <textarea rows={3} value={editando.descricao} onChange={(e) => setEditando({ ...editando, descricao: e.target.value })} />
+                  </label>
+                  <label>Observações
+                    <input value={editando.observacoes} onChange={(e) => setEditando({ ...editando, observacoes: e.target.value })} />
+                  </label>
+                  <p className="muted">O valor total e os pagamentos não são alterados aqui.</p>
+                  {erro && <p className="erro">{erro}</p>}
+                  <div className="linha">
+                    <button className="btn" onClick={salvarEdicao}>Salvar</button>
+                    <button className="btn btn-sec" onClick={() => setEditando(null)}>Cancelar</button>
+                  </div>
+                </div>
+              )}
 
               {pagando?.id === o.id && (
                 <div className="linha pequeno">
