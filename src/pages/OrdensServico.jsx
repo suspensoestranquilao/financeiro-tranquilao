@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { supabase, fmt, hojeISO, dataBR, erroLegivel } from '../supabase.js';
+import { supabase, fmt, hojeISO, dataBR, erroLegivel, temPerm } from '../supabase.js';
 
 const STATUS = {
   orcado: 'Orçado',
@@ -28,7 +28,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
       supabase.from('veiculos').select('id, cliente_id, placa, modelo'),
       supabase
         .from('ordens_servico')
-        .select('*, clientes(nome), veiculos(placa, modelo), orcamentos(numero), recebimentos(valor)')
+        .select('*, clientes(nome), veiculos(placa, modelo), orcamentos(numero), recebimentos(valor), perfis!ordens_servico_mecanico_id_fkey(nome)')
         .order('created_at', { ascending: false }),
     ]);
     const primeiroErro = c.error || v.error || o.error;
@@ -147,9 +147,12 @@ export default function OrdensServico({ perfil, osAlvo }) {
     );
   }
 
+  // Mecânico (só "minhas_os") apenas consulta as OS dele
+  const podeEditar = temPerm(perfil, 'ordens');
+
   return (
     <div>
-      <form className="card" onSubmit={criarOS}>
+      {podeEditar && <form className="card" onSubmit={criarOS}>
         <h2>Nova ordem de serviço</h2>
         <div className="grid">
           <label>Cliente
@@ -177,7 +180,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
         <div className="linha">
           <button className="btn" type="submit">Criar ordem</button>
         </div>
-      </form>
+      </form>}
 
       {erro && <p className="erro">{erro}</p>}
 
@@ -202,6 +205,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
                   <strong>#{o.numero} · {o.clientes?.nome}</strong>
                   {o.orcamentos && <span className="tag">Do orçamento #{o.orcamentos.numero}</span>}
                   <div>{o.descricao}</div>
+                  <div className="muted">Mecânico: {o.perfis?.nome || 'não atribuído'}</div>
                   {o.observacoes && <div className="pendente">{o.observacoes}</div>}
                   <div className="muted">
                     {o.veiculos ? `${o.veiculos.placa || 's/ placa'} ${o.veiculos.modelo || ''} · ` : ''}
@@ -215,15 +219,17 @@ export default function OrdensServico({ perfil, osAlvo }) {
                 </div>
                 <div className="acoes">
                   <button className="btn btn-sec" onClick={() => setImpressao(o)}>Imprimir</button>
-                  <select value={o.status} onChange={(e) => mudarStatus(o, e.target.value)}>
-                    {Object.entries(STATUS).map(([k, nome]) => <option key={k} value={k}>{nome}</option>)}
-                  </select>
-                  {podePagar && (
+                  {podeEditar && (
+                    <select value={o.status} onChange={(e) => mudarStatus(o, e.target.value)}>
+                      {Object.entries(STATUS).map(([k, nome]) => <option key={k} value={k}>{nome}</option>)}
+                    </select>
+                  )}
+                  {podeEditar && podePagar && (
                     <button className="btn" onClick={() => { setErro(''); setPagando({ id: o.id, forma: 'Pix', data: hojeISO() }); }}>
                       Confirmar pagamento
                     </button>
                   )}
-                  {perfil.papel === 'dono' && !o.orcamento_id && (
+                  {podeEditar && perfil.papel === 'dono' && !o.orcamento_id && (
                     <button className="btn btn-sec" onClick={() => excluirOS(o)}>Excluir</button>
                   )}
                 </div>

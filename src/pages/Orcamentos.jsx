@@ -5,7 +5,7 @@ import SeletorAmortecedor from '../components/SeletorAmortecedor.jsx';
 const novoItem = () => ({ key: Math.random().toString(36).slice(2), descricao: '', quantidade: 1, valor_unitario: '' });
 const NOVO_CLIENTE = '__novo__';
 const vazio = () => ({
-  id: null, cliente_id: '', veiculo_id: '', observacoes: '', data: hojeISO(), validade: '', itens: [novoItem()],
+  id: null, cliente_id: '', veiculo_id: '', mecanico_id: '', observacoes: '', data: hojeISO(), validade: '', itens: [novoItem()],
   novo_nome: '', novo_telefone: '', novo_placa: '', novo_modelo: '',
 });
 
@@ -23,6 +23,7 @@ export default function Orcamentos({ aoAprovar }) {
   const [salvando, setSalvando] = useState(false);
   const [erro, setErro] = useState('');
   const [aprovando, setAprovando] = useState(null); // { orc, marcados: { [itemId]: bool } }
+  const [mecanicos, setMecanicos] = useState([]);
 
   async function carregar() {
     const [c, v, o] = await Promise.all([
@@ -38,6 +39,8 @@ export default function Orcamentos({ aoAprovar }) {
     setClientes(c.data);
     setVeiculos(v.data);
     setLista(o.data);
+    const { data: pf } = await supabase.from('perfis').select('id, nome').order('nome');
+    setMecanicos(pf || []);
   }
 
   useEffect(() => { carregar(); }, []);
@@ -48,6 +51,7 @@ export default function Orcamentos({ aoAprovar }) {
       id: o.id,
       cliente_id: o.cliente_id,
       veiculo_id: o.veiculo_id || '',
+      mecanico_id: o.mecanico_id || '',
       observacoes: o.observacoes || '',
       data: o.data,
       validade: o.validade || '',
@@ -102,6 +106,7 @@ export default function Orcamentos({ aoAprovar }) {
       const cabecalho = {
         cliente_id: clienteId,
         veiculo_id: veiculoId,
+        mecanico_id: form.mecanico_id || null,
         observacoes: form.observacoes.trim() || null,
         data: form.data || hojeISO(),
         validade: form.validade || null,
@@ -249,6 +254,12 @@ export default function Orcamentos({ aoAprovar }) {
               {veiculosDoCliente.map((v) => <option key={v.id} value={v.id}>{v.placa || 's/ placa'} {v.modelo ? `· ${v.modelo}` : ''}</option>)}
             </select>
           </label>
+          <label>Mecânico
+            <select value={form.mecanico_id} onChange={(e) => setForm({ ...form, mecanico_id: e.target.value })}>
+              <option value="">Sem mecânico</option>
+              {mecanicos.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+            </select>
+          </label>
           <label>Data <input type="date" value={form.data} onChange={(e) => setForm({ ...form, data: e.target.value })} /></label>
           <label>Válido até <input type="date" value={form.validade} onChange={(e) => setForm({ ...form, validade: e.target.value })} /></label>
         </div>
@@ -343,6 +354,7 @@ export default function Orcamentos({ aoAprovar }) {
                 <div className="muted">
                   {dataBR(o.data)}{o.validade ? ` · válido até ${dataBR(o.validade)}` : ''}
                   {o.veiculos ? ` · ${o.veiculos.placa || 's/ placa'} ${o.veiculos.modelo || ''}` : ''}
+                  {o.mecanico_id ? ` · mecânico: ${mecanicos.find((m) => m.id === o.mecanico_id)?.nome || '—'}` : ''}
                 </div>
                 <div>
                   {fmt(total)}{' '}

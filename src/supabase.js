@@ -21,6 +21,7 @@ export const MODULOS = [
   { id: 'ordens', nome: 'Ordens de serviço' },
   { id: 'clientes', nome: 'Clientes' },
   { id: 'financeiro', nome: 'Financeiro (entradas, saídas, relatórios e cobrança)' },
+  { id: 'minhas_os', nome: 'Mecânico: ver só as OS atribuídas a ele' },
 ];
 
 // Dono tem todas as permissões; funcionário, só as que estão na lista dele

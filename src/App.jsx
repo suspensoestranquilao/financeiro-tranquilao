@@ -7,13 +7,15 @@ import Orcamentos from './pages/Orcamentos.jsx';
 import AvisosPush from './components/AvisosPush.jsx';
 import Financeiro from './pages/Financeiro.jsx';
 import Equipe from './pages/Equipe.jsx';
+import Comissoes from './pages/Comissoes.jsx';
 
 // Cada aba aparece só para quem tem a permissão indicada (o dono vê todas)
 const ABAS = [
   { id: 'orcamentos', nome: 'Orçamentos', permite: ['orcamentos'], Componente: Orcamentos },
-  { id: 'os', nome: 'Ordens de serviço', permite: ['ordens'], Componente: OrdensServico },
+  { id: 'os', nome: 'Ordens de serviço', permite: ['ordens', 'minhas_os'], Componente: OrdensServico },
   { id: 'clientes', nome: 'Clientes', permite: ['clientes', 'orcamentos', 'ordens', 'financeiro'], Componente: Clientes },
   { id: 'financeiro', nome: 'Financeiro', permite: ['financeiro'], Componente: Financeiro },
+  { id: 'comissoes', nome: 'Comissão', permite: [], soDono: true, Componente: Comissoes },
   { id: 'equipe', nome: 'Equipe', permite: [], soDono: true, Componente: Equipe },
 ];
 
