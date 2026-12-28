@@ -30,6 +30,7 @@ export default function Comissoes() {
   const [imprimindo, setImprimindo] = useState(false);
   const [de, setDe] = useState(primeiroDoMes());
   const [ate, setAte] = useState(hojeISO());
+  const [mecRelatorio, setMecRelatorio] = useState('todos');
 
   async function carregar() {
     const [o, p] = await Promise.all([
@@ -97,7 +98,10 @@ export default function Comissoes() {
 
   // ---------- Relatório para impressão ----------
   if (imprimindo) {
-    const periodo = ordens.filter((o) => o.data >= de && o.data <= ate && o.mecanico_id);
+    const periodo = ordens.filter((o) =>
+      o.data >= de && o.data <= ate && o.mecanico_id && (mecRelatorio === 'todos' || o.mecanico_id === mecRelatorio)
+    );
+    const nomeMecRelatorio = mecRelatorio === 'todos' ? 'Todos' : mecanicos.find((m) => m.id === mecRelatorio)?.nome || '';
     const porMecanico = mecanicos
       .map((m) => ({ m, lista: periodo.filter((o) => o.mecanico_id === m.id) }))
       .filter((g) => g.lista.length > 0);
@@ -117,6 +121,7 @@ export default function Comissoes() {
             </div>
             <div className="direita">
               <div>Período: {dataBR(de)} a {dataBR(ate)}</div>
+              <div>Mecânico: {nomeMecRelatorio}</div>
               <div>Comissão total: {fmt(totalComissao)}</div>
             </div>
           </div>
@@ -245,6 +250,12 @@ export default function Comissoes() {
         <div className="linha">
           <label>De <input type="date" value={de} onChange={(e) => setDe(e.target.value)} /></label>
           <label>Até <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} /></label>
+          <label>Mecânico
+            <select value={mecRelatorio} onChange={(e) => setMecRelatorio(e.target.value)}>
+              <option value="todos">Todos</option>
+              {mecanicos.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+            </select>
+          </label>
           <button className="btn" onClick={() => setImprimindo(true)}>Imprimir relatório</button>
         </div>
         <p className="muted">Mostra, por mecânico, os carros feitos no período, o valor executado e a comissão.</p>
