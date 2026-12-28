@@ -277,11 +277,9 @@ export default function OrdensServico({ perfil, osAlvo }) {
                     {Number(o.desconto) > 0 && <> · desconto {fmt(o.desconto)}</>}
                   </div>
                   <div>
-                    {saldo < 0
-                      ? <span className="tag warn">Pago a mais · devolver {fmt(-saldo)}</span>
-                      : saldo === 0
-                        ? <span className="tag ok">Paga</span>
-                        : <span className="tag warn">Pago {fmt(pago)} · saldo {fmt(saldo)}</span>}
+                    {saldo <= 0
+                      ? <span className="tag ok">Paga</span>
+                      : <span className="tag warn">Pago {fmt(pago)} · saldo {fmt(saldo)}</span>}
                   </div>
                 </div>
                 <div className="acoes">
@@ -333,7 +331,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
                   <label>Desconto (R$)
                     <input type="number" step="0.01" min="0" value={editando.desconto} onChange={(e) => setEditando({ ...editando, desconto: e.target.value })} />
                   </label>
-                  <p className="muted">Desconto dado depois do pagamento aparece como "pago a mais", para você devolver ao cliente.</p>
+                  <p className="muted">O desconto só abate do valor da OS.</p>
                   <p className="muted">O valor total e os pagamentos não são alterados aqui.</p>
                   {erro && <p className="erro">{erro}</p>}
                   <div className="linha">
