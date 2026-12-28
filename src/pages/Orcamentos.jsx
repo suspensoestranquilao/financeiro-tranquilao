@@ -5,7 +5,7 @@ import SeletorAmortecedor from '../components/SeletorAmortecedor.jsx';
 const novoItem = () => ({ key: Math.random().toString(36).slice(2), descricao: '', quantidade: 1, valor_unitario: '' });
 const NOVO_CLIENTE = '__novo__';
 const vazio = () => ({
-  id: null, cliente_id: '', veiculo_id: '', mecanico_id: '', observacoes: '', data: hojeISO(), validade: '', itens: [novoItem()],
+  id: null, cliente_id: '', veiculo_id: '', mecanico_id: '', agendado_para: '', observacoes: '', data: hojeISO(), validade: '', itens: [novoItem()],
   novo_nome: '', novo_telefone: '', novo_placa: '', novo_modelo: '',
 });
 
@@ -52,6 +52,7 @@ export default function Orcamentos({ aoAprovar }) {
       cliente_id: o.cliente_id,
       veiculo_id: o.veiculo_id || '',
       mecanico_id: o.mecanico_id || '',
+      agendado_para: o.agendado_para || '',
       observacoes: o.observacoes || '',
       data: o.data,
       validade: o.validade || '',
@@ -107,6 +108,7 @@ export default function Orcamentos({ aoAprovar }) {
         cliente_id: clienteId,
         veiculo_id: veiculoId,
         mecanico_id: form.mecanico_id || null,
+        agendado_para: form.agendado_para || null,
         observacoes: form.observacoes.trim() || null,
         data: form.data || hojeISO(),
         validade: form.validade || null,
@@ -254,6 +256,9 @@ export default function Orcamentos({ aoAprovar }) {
               {veiculosDoCliente.map((v) => <option key={v.id} value={v.id}>{v.placa || 's/ placa'} {v.modelo ? `· ${v.modelo}` : ''}</option>)}
             </select>
           </label>
+          <label>Agendado para
+            <input type="date" value={form.agendado_para} onChange={(e) => setForm({ ...form, agendado_para: e.target.value })} />
+          </label>
           <label>Mecânico
             <select value={form.mecanico_id} onChange={(e) => setForm({ ...form, mecanico_id: e.target.value })}>
               <option value="">Sem mecânico</option>
@@ -355,6 +360,7 @@ export default function Orcamentos({ aoAprovar }) {
                   {dataBR(o.data)}{o.validade ? ` · válido até ${dataBR(o.validade)}` : ''}
                   {o.veiculos ? ` · ${o.veiculos.placa || 's/ placa'} ${o.veiculos.modelo || ''}` : ''}
                   {o.mecanico_id ? ` · mecânico: ${mecanicos.find((m) => m.id === o.mecanico_id)?.nome || '—'}` : ''}
+                  {o.agendado_para && o.status !== 'pago' ? ` · agendado para ${dataBR(o.agendado_para)}` : ''}
                 </div>
                 <div>
                   {fmt(total)}{' '}
