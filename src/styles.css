@@ -102,14 +102,16 @@ textarea { font: inherit; color: var(--texto); background: #fff; border: 1px sol
 
 @media print {
   /* Margem zero na página remove o cabeçalho e o rodapé automáticos do navegador (data, endereço, páginas) */
-  @page { size: A4; margin: 0; }
+  @page { size: 72mm 297mm; margin: 0; }
   body { background: #fff; color: #000; }
   .topo, .abas, .no-print, .card:not(.print-area) { display: none !important; }
   .conteudo { padding: 0; max-width: none; }
-  .print-area { border: none; box-shadow: none; margin: 0; padding: 14mm; max-width: none; border-radius: 0; }
+  .print-area { border: none; box-shadow: none; margin: 0; padding: 4mm; max-width: none; border-radius: 0; }
   .print-area .muted { color: #444; }
-  .print-area { font-size: 13pt; color: #000; }
-  .print-area .tabela-impressao th, .print-area .tabela-impressao td { padding: 5px 6px; color: #000; }
+  .print-area { font-size: 9pt; color: #000; }
+  .print-area h2 { font-size: 11pt; }
+  .print-area .cab-impressao h2 { font-size: 12pt; }
+  .print-area .tabela-impressao th, .print-area .tabela-impressao td { padding: 2px 2px; color: #000; }
   .print-area .num { white-space: nowrap; }
   .tag { border: none; padding: 0; }
   .btn, select, input { display: none !important; }
