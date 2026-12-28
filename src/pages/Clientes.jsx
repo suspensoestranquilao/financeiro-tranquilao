@@ -19,9 +19,9 @@ function HistoricoCliente({ ordens }) {
   }
   const lista = [...ordens].sort((a, b) => (a.data < b.data ? 1 : -1));
   const ativas = lista.filter((o) => o.status !== 'cancelado');
-  const faturado = ativas.reduce((s, o) => s + Number(o.valor_total), 0);
+  const faturado = ativas.reduce((s, o) => s + (Number(o.valor_total) - Number(o.desconto || 0)), 0);
   const recebido = lista.reduce((s, o) => s + pagoDe(o), 0);
-  const emAberto = ativas.reduce((s, o) => s + Math.max(0, Number(o.valor_total) - pagoDe(o)), 0);
+  const emAberto = ativas.reduce((s, o) => s + Math.max(0, (Number(o.valor_total) - Number(o.desconto || 0)) - pagoDe(o)), 0);
 
   return (
     <div className="historico">
@@ -29,7 +29,7 @@ function HistoricoCliente({ ordens }) {
         {lista.length} serviço(s) · faturado {fmt(faturado)} · recebido {fmt(recebido)} · em aberto {fmt(emAberto)}
       </p>
       {lista.map((o) => {
-        const saldo = Number(o.valor_total) - pagoDe(o);
+        const saldo = (Number(o.valor_total) - Number(o.desconto || 0)) - pagoDe(o);
         const veiculo = o.veiculos ? ` · ${o.veiculos.placa || 's/ placa'} ${o.veiculos.modelo || ''}` : '';
         return (
           <div key={o.id} className="linha-hist">
@@ -40,7 +40,7 @@ function HistoricoCliente({ ordens }) {
               <span className="tag">{STATUS_OS[o.status]}</span>
               {o.status === 'cancelado'
                 ? <span className="muted">cancelado</span>
-                : <span className={`tag ${saldo <= 0 ? 'ok' : 'warn'}`}>{fmt(o.valor_total)} · {saldo <= 0 ? 'paga' : `saldo ${fmt(saldo)}`}</span>}
+                : <span className={`tag ${saldo <= 0 ? 'ok' : 'warn'}`}>{fmt(Number(o.valor_total) - Number(o.desconto || 0))} · {saldo <= 0 ? 'paga' : `saldo ${fmt(saldo)}`}</span>}
             </div>
           </div>
         );
@@ -66,7 +66,7 @@ export default function Clientes({ perfil }) {
       supabase.from('veiculos').select('*').order('created_at'),
       supabase
         .from('ordens_servico')
-        .select('id, numero, cliente_id, descricao, observacoes, status, valor_total, data, veiculos(placa, modelo), orcamentos(numero), recebimentos(valor)')
+        .select('id, numero, cliente_id, descricao, observacoes, status, valor_total, desconto, data, veiculos(placa, modelo), orcamentos(numero), recebimentos(valor)')
         .order('data', { ascending: false }),
     ]);
     if (c.error || v.error || o.error) return setErro(erroLegivel(c.error || v.error || o.error));

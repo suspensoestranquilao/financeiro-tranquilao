@@ -66,7 +66,7 @@ export default function Financeiro({ perfil }) {
     const [r, s, o, b, c] = await Promise.all([
       supabase.from('recebimentos').select('*, clientes(nome, telefone), ordens_servico(numero)').order('data', { ascending: false }),
       supabase.from('saidas').select('*').order('data', { ascending: false }),
-      supabase.from('ordens_servico').select('id, cliente_id, numero, data, valor_total, status, clientes(nome, telefone), recebimentos(valor)').neq('status', 'cancelado').order('data'),
+      supabase.from('ordens_servico').select('id, cliente_id, numero, data, valor_total, desconto, status, clientes(nome, telefone), recebimentos(valor)').neq('status', 'cancelado').order('data'),
       supabase.from('orcamentos').select('id, numero, data, clientes(nome, telefone), orcamento_itens(quantidade, valor_unitario)').eq('status', 'aberto').order('data'),
       supabase.from('clientes').select('id, nome').order('nome'),
     ]);
@@ -79,7 +79,7 @@ export default function Financeiro({ perfil }) {
 
   // OS com saldo em aberto (valor total menos o que já foi recebido)
   const ossComSaldo = useMemo(() => oss
-    .map((o) => ({ ...o, saldo: Number(o.valor_total) - soma(o.recebimentos || []) }))
+    .map((o) => ({ ...o, saldo: Number(o.valor_total) - Number(o.desconto || 0) - soma(o.recebimentos || []) }))
     .filter((o) => o.saldo > 0.009), [oss]);
 
   const orcsAbertos = useMemo(() => orcs.map((o) => ({ ...o, total: totalOrcamento(o) })), [orcs]);

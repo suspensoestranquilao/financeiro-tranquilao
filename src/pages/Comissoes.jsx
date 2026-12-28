@@ -6,7 +6,7 @@ const COMISSAO_PADRAO = 0.10; // 10% sobre o valor executado da OS
 
 // Comissão: valor digitado, ou 10% do executado quando não há valor digitado
 function comissaoDe(o) {
-  return o.comissao_valor != null ? Number(o.comissao_valor) : Number(o.valor_total) * COMISSAO_PADRAO;
+  return o.comissao_valor != null ? Number(o.comissao_valor) : (Number(o.valor_total) - Number(o.desconto || 0)) * COMISSAO_PADRAO;
 }
 
 function recebidoDe(o) {
@@ -72,7 +72,7 @@ export default function Comissoes() {
     const texto = String(valores[os.id] ?? '').trim();
     const valor = texto === '' ? null : Number(texto.replace(',', '.'));
     if (valor !== null && (Number.isNaN(valor) || valor < 0)) return setErro('Valor de comissão inválido.');
-    const padrao = Number(os.valor_total) * COMISSAO_PADRAO;
+    const padrao = (Number(os.valor_total) - Number(os.desconto || 0)) * COMISSAO_PADRAO;
     if (valor === null && os.comissao_valor == null) return;
     if (valor !== null && os.comissao_valor == null && Math.abs(valor - padrao) < 0.005) return;
     if (valor !== null && os.comissao_valor != null && Math.abs(valor - Number(os.comissao_valor)) < 0.005) return;
