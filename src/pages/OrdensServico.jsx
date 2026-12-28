@@ -55,6 +55,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
       data: o.data,
       descricao: o.descricao,
       observacoes: o.observacoes || '',
+      desconto: o.desconto || 0,
     });
   }
 
@@ -87,6 +88,11 @@ export default function OrdensServico({ perfil, osAlvo }) {
       })
       .eq('id', editando.id);
     if (error) return setErro(erroLegivel(error));
+    const { error: erroDesc } = await supabase.rpc('ajustar_desconto_os', {
+      p_os_id: editando.id,
+      p_desconto: Number(editando.desconto || 0),
+    });
+    if (erroDesc) return setErro(erroLegivel(erroDesc));
     setEditando(null);
     carregar();
   }
@@ -134,10 +140,11 @@ export default function OrdensServico({ perfil, osAlvo }) {
 
   async function confirmarPagamento(o) {
     setErro('');
-    const { error } = await supabase.rpc('pagar_ordem', {
+    const { error } = await supabase.rpc('pagar_ordem_com_desconto', {
       p_id: o.id,
       p_forma: pagando.forma,
       p_data: pagando.data,
+      p_desconto: Number(pagando.desconto || 0),
     });
     if (error) return setErro(erroLegivel(error));
     setPagando(null);
@@ -151,7 +158,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
     if (filtroStatus === 'ativas') return o.status === 'orcado' || o.status === 'em_execucao';
     if (filtroStatus === 'pagas') {
       const pago = (o.recebimentos || []).reduce((s, r) => s + Number(r.valor), 0);
-      return o.status !== 'cancelado' && Number(o.valor_total) - pago <= 0;
+      return o.status !== 'cancelado' && Number(o.valor_total) - Number(o.desconto || 0) - pago <= 0;
     }
     return o.status === filtroStatus;
   });
@@ -160,7 +167,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
   if (impressao) {
     const o = impressao;
     const pago = (o.recebimentos || []).reduce((s, r) => s + Number(r.valor), 0);
-    const saldo = Number(o.valor_total) - pago;
+    const saldo = Number(o.valor_total) - Number(o.desconto || 0) - pago;
     return (
       <div>
         <div className="linha no-print">
@@ -192,6 +199,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
           <table className="tabela-impressao">
             <tbody>
               <tr><td>Valor total</td><td className="num">{fmt(o.valor_total)}</td></tr>
+              {Number(o.desconto) > 0 && <tr><td>Desconto</td><td className="num">{fmt(o.desconto)}</td></tr>}
               <tr><td>Já pago</td><td className="num">{fmt(pago)}</td></tr>
               <tr><td><strong>Saldo</strong></td><td className="num"><strong>{fmt(Math.max(0, saldo))}</strong></td></tr>
             </tbody>
@@ -252,7 +260,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
         {listaFiltrada.length === 0 && <p className="vazio">Nenhuma ordem nesse filtro.</p>}
         {listaFiltrada.map((o) => {
           const pago = (o.recebimentos || []).reduce((s, r) => s + Number(r.valor), 0);
-          const saldo = Number(o.valor_total) - pago;
+          const saldo = Number(o.valor_total) - Number(o.desconto || 0) - pago;
           const podePagar = saldo > 0 && o.status !== 'cancelado';
           return (
             <div key={o.id} id={`os-${o.id}`} className={`item${osAlvo === o.id ? ' destaque' : ''}`}>
@@ -266,11 +274,14 @@ export default function OrdensServico({ perfil, osAlvo }) {
                   <div className="muted">
                     {o.veiculos ? `${o.veiculos.placa || 's/ placa'} ${o.veiculos.modelo || ''} · ` : ''}
                     {dataBR(o.data)} · {fmt(o.valor_total)}
+                    {Number(o.desconto) > 0 && <> · desconto {fmt(o.desconto)}</>}
                   </div>
                   <div>
-                    {saldo <= 0
-                      ? <span className="tag ok">Paga</span>
-                      : <span className="tag warn">Pago {fmt(pago)} · saldo {fmt(saldo)}</span>}
+                    {saldo < 0
+                      ? <span className="tag warn">Pago a mais · devolver {fmt(-saldo)}</span>
+                      : saldo === 0
+                        ? <span className="tag ok">Paga</span>
+                        : <span className="tag warn">Pago {fmt(pago)} · saldo {fmt(saldo)}</span>}
                   </div>
                 </div>
                 <div className="acoes">
@@ -283,7 +294,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
                     </select>
                   )}
                   {podeEditar && podePagar && (
-                    <button className="btn" onClick={() => { setErro(''); setPagando({ id: o.id, forma: 'Pix', data: hojeISO() }); }}>
+                    <button className="btn" onClick={() => { setErro(''); setPagando({ id: o.id, forma: 'Pix', data: hojeISO(), desconto: '' }); }}>
                       Confirmar pagamento
                     </button>
                   )}
@@ -319,6 +330,10 @@ export default function OrdensServico({ perfil, osAlvo }) {
                   <label>Observações
                     <input value={editando.observacoes} onChange={(e) => setEditando({ ...editando, observacoes: e.target.value })} />
                   </label>
+                  <label>Desconto (R$)
+                    <input type="number" step="0.01" min="0" value={editando.desconto} onChange={(e) => setEditando({ ...editando, desconto: e.target.value })} />
+                  </label>
+                  <p className="muted">Desconto dado depois do pagamento aparece como "pago a mais", para você devolver ao cliente.</p>
                   <p className="muted">O valor total e os pagamentos não são alterados aqui.</p>
                   {erro && <p className="erro">{erro}</p>}
                   <div className="linha">
@@ -359,7 +374,12 @@ export default function OrdensServico({ perfil, osAlvo }) {
                     {FORMAS.map((f) => <option key={f}>{f}</option>)}
                   </select>
                   <input type="date" value={pagando.data} onChange={(e) => setPagando({ ...pagando, data: e.target.value })} />
-                  <button className="btn" onClick={() => confirmarPagamento(o)}>Confirmar pagamento de {fmt(saldo)}</button>
+                  <label>Desconto (R$)
+                    <input type="number" step="0.01" min="0" value={pagando.desconto} onChange={(e) => setPagando({ ...pagando, desconto: e.target.value })} />
+                  </label>
+                  <button className="btn" onClick={() => confirmarPagamento(o)}>
+                    Confirmar pagamento de {fmt(saldo - Number(pagando.desconto || 0))}
+                  </button>
                   <button className="btn btn-sec" onClick={() => setPagando(null)}>Cancelar</button>
                 </div>
               )}

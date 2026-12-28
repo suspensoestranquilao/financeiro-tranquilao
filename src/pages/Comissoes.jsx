@@ -1,9 +1,24 @@
 import { useEffect, useState } from 'react';
-import { supabase, erroLegivel, fmt, dataBR } from '../supabase.js';
+import { supabase, erroLegivel, fmt, dataBR, hojeISO } from '../supabase.js';
 
 const STATUS_OS = { orcado: 'Orçado', em_execucao: 'Em execução', concluido: 'Concluído' };
+const COMISSAO_PADRAO = 0.10; // 10% sobre o valor executado da OS
 
-// Só o dono vê esta tela. A comissão é digitada manualmente em cada OS.
+// Comissão: valor digitado, ou 10% do executado quando não há valor digitado
+function comissaoDe(o) {
+  return o.comissao_valor != null ? Number(o.comissao_valor) : Number(o.valor_total) * COMISSAO_PADRAO;
+}
+
+function recebidoDe(o) {
+  return (o.recebimentos || []).reduce((s, r) => s + Number(r.valor), 0);
+}
+
+function primeiroDoMes() {
+  const d = new Date();
+  return new Date(d.getFullYear(), d.getMonth(), 1).toLocaleDateString('en-CA');
+}
+
+// Só o dono vê esta tela.
 export default function Comissoes() {
   const [ordens, setOrdens] = useState([]);
   const [mecanicos, setMecanicos] = useState([]);
@@ -12,12 +27,15 @@ export default function Comissoes() {
   const [erro, setErro] = useState('');
   const [msg, setMsg] = useState('');
   const [novoNome, setNovoNome] = useState('');
+  const [imprimindo, setImprimindo] = useState(false);
+  const [de, setDe] = useState(primeiroDoMes());
+  const [ate, setAte] = useState(hojeISO());
 
   async function carregar() {
     const [o, p] = await Promise.all([
       supabase
         .from('ordens_servico')
-        .select('id, numero, data, status, valor_total, comissao_valor, mecanico_id, clientes(nome), mecanicos!ordens_servico_mecanico_id_fkey(nome)')
+        .select('id, numero, data, status, valor_total, desconto, comissao_valor, mecanico_id, clientes(nome), veiculos(placa, modelo), mecanicos!ordens_servico_mecanico_id_fkey(nome), recebimentos(valor)')
         .neq('status', 'cancelado')
         .order('data', { ascending: false }),
       supabase.from('mecanicos').select('id, nome, ativo').order('nome'),
@@ -26,7 +44,7 @@ export default function Comissoes() {
     if (primeiroErro) return setErro(erroLegivel(primeiroErro));
     setOrdens(o.data);
     setMecanicos(p.data);
-    setValores(Object.fromEntries(o.data.map((x) => [x.id, x.comissao_valor ?? ''])));
+    setValores(Object.fromEntries(o.data.map((x) => [x.id, comissaoDe(x).toFixed(2)])));
   }
 
   useEffect(() => { carregar(); }, []);
@@ -49,11 +67,15 @@ export default function Comissoes() {
     carregar();
   }
 
+  // Salva a comissão digitada. Campo vazio volta para o padrão de 10%.
   async function salvar(os) {
     const texto = String(valores[os.id] ?? '').trim();
     const valor = texto === '' ? null : Number(texto.replace(',', '.'));
     if (valor !== null && (Number.isNaN(valor) || valor < 0)) return setErro('Valor de comissão inválido.');
-    if (valor === (os.comissao_valor ?? null)) return;
+    const padrao = Number(os.valor_total) * COMISSAO_PADRAO;
+    if (valor === null && os.comissao_valor == null) return;
+    if (valor !== null && os.comissao_valor == null && Math.abs(valor - padrao) < 0.005) return;
+    if (valor !== null && os.comissao_valor != null && Math.abs(valor - Number(os.comissao_valor)) < 0.005) return;
     setErro('');
     setMsg('');
     const { error } = await supabase.from('ordens_servico').update({ comissao_valor: valor }).eq('id', os.id);
@@ -66,17 +88,78 @@ export default function Comissoes() {
     filtro === 'todos' ? true : filtro === 'sem' ? !o.mecanico_id : o.mecanico_id === filtro
   );
 
-  const resumo = mecanicos
-    .map((m) => {
-      const lista = ordens.filter((o) => o.mecanico_id === m.id);
-      return {
-        m,
-        qtd: lista.length,
-        executado: lista.reduce((s, o) => s + Number(o.valor_total), 0),
-        comissao: lista.reduce((s, o) => s + Number(o.comissao_valor || 0), 0),
-      };
-    })
-    .filter((r) => r.qtd > 0);
+  // Agrupa as OS por mecânico (só quem tem OS)
+  const grupos = mecanicos
+    .map((m) => ({ m, lista: visiveis.filter((o) => o.mecanico_id === m.id) }))
+    .filter((g) => g.lista.length > 0);
+
+  const semMecanico = visiveis.filter((o) => !o.mecanico_id);
+
+  // ---------- Relatório para impressão ----------
+  if (imprimindo) {
+    const periodo = ordens.filter((o) => o.data >= de && o.data <= ate && o.mecanico_id);
+    const porMecanico = mecanicos
+      .map((m) => ({ m, lista: periodo.filter((o) => o.mecanico_id === m.id) }))
+      .filter((g) => g.lista.length > 0);
+    const totalComissao = periodo.reduce((s, o) => s + comissaoDe(o), 0);
+
+    return (
+      <div>
+        <div className="linha no-print">
+          <button className="btn" onClick={() => window.print()}>Imprimir</button>
+          <button className="btn btn-sec" onClick={() => setImprimindo(false)}>Voltar</button>
+        </div>
+        <div className="print-area card">
+          <div className="cab-impressao">
+            <div>
+              <h2>Suspensões Tranquilão</h2>
+              <div className="muted">Relatório dos mecânicos</div>
+            </div>
+            <div className="direita">
+              <div>Período: {dataBR(de)} a {dataBR(ate)}</div>
+              <div>Comissão total: {fmt(totalComissao)}</div>
+            </div>
+          </div>
+
+          {porMecanico.length === 0 && <p>Nenhuma OS com mecânico no período.</p>}
+
+          {porMecanico.map(({ m, lista }) => {
+            const executado = lista.reduce((s, o) => s + Number(o.valor_total) - Number(o.desconto || 0), 0);
+            const comissao = lista.reduce((s, o) => s + comissaoDe(o), 0);
+            return (
+              <div key={m.id}>
+                <h2 className="sec">{m.nome} · {lista.length} OS</h2>
+                <table className="tabela-impressao">
+                  <thead>
+                    <tr><th>Data</th><th>OS</th><th>Cliente</th><th>Veículo</th><th className="num">Executado</th><th className="num">Comissão</th></tr>
+                  </thead>
+                  <tbody>
+                    {lista.map((o) => (
+                      <tr key={o.id}>
+                        <td>{dataBR(o.data)}</td>
+                        <td>#{o.numero}</td>
+                        <td>{o.clientes?.nome || ''}</td>
+                        <td>{o.veiculos ? `${o.veiculos.placa || 's/ placa'} ${o.veiculos.modelo || ''}` : '—'}</td>
+                        <td className="num">{fmt(Number(o.valor_total) - Number(o.desconto || 0))}</td>
+                        <td className="num">{fmt(comissaoDe(o))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr>
+                      <td colSpan={4}><strong>Total</strong></td>
+                      <td className="num"><strong>{fmt(executado)}</strong></td>
+                      <td className="num"><strong>{fmt(comissao)}</strong></td>
+                    </tr>
+                  </tfoot>
+                </table>
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -97,49 +180,74 @@ export default function Comissoes() {
       </div>
 
       <div className="card">
-        <h2>Comissão dos mecânicos</h2>
-        <p className="muted">Digite a comissão de cada OS e saia do campo para salvar.</p>
+        <div className="linha">
+          <h2>Comissão e carros feitos</h2>
+          <div className="acoes">
+            <select value={filtro} onChange={(e) => setFiltro(e.target.value)}>
+              <option value="todos">Todos os mecânicos</option>
+              {mecanicos.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
+              <option value="sem">Sem mecânico</option>
+            </select>
+          </div>
+        </div>
+        <p className="muted">A comissão padrão é 10% do valor executado. Digite outro valor para trocar, ou apague para voltar ao padrão. Salva ao sair do campo.</p>
         {erro && <p className="erro">{erro}</p>}
         {msg && <p className="muted">{msg}</p>}
-        {resumo.length === 0 && <p className="muted">Nenhuma OS com mecânico atribuído ainda.</p>}
-        {resumo.map((r) => (
-          <div key={r.m.id} className="linha item">
-            <strong>{r.m.nome}</strong>
-            <span className="muted">{r.qtd} OS · executado {fmt(r.executado)}</span>
-            <strong>Comissão: {fmt(r.comissao)}</strong>
+        {grupos.length === 0 && semMecanico.length === 0 && <p className="muted">Nenhuma OS para este filtro.</p>}
+
+        {grupos.map(({ m, lista }) => {
+          const executado = lista.reduce((s, o) => s + Number(o.valor_total) - Number(o.desconto || 0), 0);
+          const comissao = lista.reduce((s, o) => s + comissaoDe(o), 0);
+          return (
+            <div key={m.id} className="sec">
+              <div className="linha item">
+                <strong>{m.nome}</strong>
+                <span className="muted">{lista.length} carros · executado {fmt(executado)}</span>
+                <strong>Comissão: {fmt(comissao)}</strong>
+              </div>
+              {lista.map((o) => (
+                <div key={o.id} className="item linha">
+                  <div>
+                    <strong>{o.veiculos ? `${o.veiculos.placa || 's/ placa'} · ${o.veiculos.modelo || ''}` : 'Sem veículo'}</strong>
+                    <div className="muted">
+                      {dataBR(o.data)} · OS #{o.numero} · {o.clientes?.nome || ''} · {STATUS_OS[o.status] || o.status} · executado {fmt(Number(o.valor_total) - Number(o.desconto || 0))}
+                    </div>
+                  </div>
+                  <label>Comissão (R$)
+                    <input
+                      type="text"
+                      inputMode="decimal"
+                      value={valores[o.id] ?? ''}
+                      onChange={(e) => setValores({ ...valores, [o.id]: e.target.value })}
+                      onBlur={() => salvar(o)}
+                    />
+                  </label>
+                </div>
+              ))}
+            </div>
+          );
+        })}
+
+        {semMecanico.length > 0 && (filtro === 'todos' || filtro === 'sem') && (
+          <div className="sec">
+            <div className="linha item"><strong>Sem mecânico</strong><span className="muted">{semMecanico.length} OS</span></div>
+            {semMecanico.map((o) => (
+              <div key={o.id} className="item muted">
+                {o.veiculos ? `${o.veiculos.placa || 's/ placa'} · ${o.veiculos.modelo || ''}` : 'Sem veículo'} · OS #{o.numero} · {o.clientes?.nome || ''}
+              </div>
+            ))}
           </div>
-        ))}
+        )}
       </div>
 
       <div className="card">
+        <h2>Relatório dos mecânicos</h2>
         <div className="linha">
-          <h2>Ordens de serviço</h2>
-          <select value={filtro} onChange={(e) => setFiltro(e.target.value)}>
-            <option value="todos">Todos os mecânicos</option>
-            {mecanicos.map((m) => <option key={m.id} value={m.id}>{m.nome}</option>)}
-            <option value="sem">Sem mecânico</option>
-          </select>
+          <label>De <input type="date" value={de} onChange={(e) => setDe(e.target.value)} /></label>
+          <label>Até <input type="date" value={ate} onChange={(e) => setAte(e.target.value)} /></label>
+          <button className="btn" onClick={() => setImprimindo(true)}>Imprimir relatório</button>
         </div>
-        {visiveis.length === 0 && <p className="muted">Nenhuma OS para este filtro.</p>}
-        {visiveis.map((o) => (
-          <div key={o.id} className="item linha">
-            <div>
-              <strong>{dataBR(o.data)} · OS #{o.numero}</strong> {o.clientes?.nome || ''}
-              <div className="muted">
-                {STATUS_OS[o.status] || o.status} · mecânico: {o.mecanicos?.nome || 'não atribuído'} · valor {fmt(o.valor_total)}
-              </div>
-            </div>
-            <label>Comissão (R$)
-              <input
-                type="text"
-                inputMode="decimal"
-                value={valores[o.id] ?? ''}
-                onChange={(e) => setValores({ ...valores, [o.id]: e.target.value })}
-                onBlur={() => salvar(o)}
-              />
-            </label>
-          </div>
-        ))}
+        <p className="muted">Mostra, por mecânico, os carros feitos no período, o valor executado e a comissão.</p>
       </div>
     </div>
   );
