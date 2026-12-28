@@ -47,6 +47,8 @@ export default function Financeiro({ perfil }) {
   const [subaba, setSubaba] = useState('relatorio');
   const [recs, setRecs] = useState([]);
   const [saidas, setSaidas] = useState([]);
+  const [fechamentos, setFechamentos] = useState([]);
+  const [caixaDia, setCaixaDia] = useState(hojeISO());
   const [oss, setOss] = useState([]);
   const [orcs, setOrcs] = useState([]);
   const [tipo, setTipo] = useState('semana');
@@ -73,6 +75,26 @@ export default function Financeiro({ perfil }) {
     const primeiro = r.error || s.error || o.error || b.error || c.error;
     if (primeiro) return setErro(erroLegivel(primeiro));
     setRecs(r.data); setSaidas(s.data); setOss(o.data); setOrcs(b.data); setClientes(c.data);
+    const { data: fch } = await supabase.from('caixa_fechamentos').select('*').order('data', { ascending: false });
+    setFechamentos(fch || []);
+  }
+
+  async function fecharCaixa() {
+    if (!window.confirm(`Fechar o caixa de ${dataBR(caixaDia)}? Depois disso nada desse dia pode ser alterado.`)) return;
+    setErro(''); setMsg('');
+    const { error } = await supabase.rpc('fechar_caixa', { p_data: caixaDia });
+    if (error) return setErro(erroLegivel(error));
+    setMsg(`Caixa de ${dataBR(caixaDia)} fechado.`);
+    carregar();
+  }
+
+  async function reabrirCaixa() {
+    if (!window.confirm(`Reabrir o caixa de ${dataBR(caixaDia)}?`)) return;
+    setErro(''); setMsg('');
+    const { error } = await supabase.rpc('reabrir_caixa', { p_data: caixaDia });
+    if (error) return setErro(erroLegivel(error));
+    setMsg(`Caixa de ${dataBR(caixaDia)} reaberto.`);
+    carregar();
   }
 
   useEffect(() => { carregar(); }, []);
@@ -327,6 +349,7 @@ export default function Financeiro({ perfil }) {
           ['relatorio', 'Relatório'],
           ['entradas', 'Entradas'],
           ['saidas', 'Saídas'],
+          ['caixa', 'Caixa do dia'],
           ['cobranca', 'Cobrança'],
         ].map(([id, nome]) => (
           <button key={id} className={subaba === id ? 'aba on' : 'aba'} onClick={() => setSubaba(id)}>{nome}</button>
@@ -397,6 +420,39 @@ export default function Financeiro({ perfil }) {
           </div>
         </div>
       )}
+
+      {subaba === 'caixa' && (() => {
+        const fechamento = fechamentos.find((f) => f.data === caixaDia);
+        const totRec = soma(recs.filter((r) => r.data === caixaDia));
+        const totSai = soma(saidas.filter((s) => s.data === caixaDia));
+        return (
+          <div className="card">
+            <div className="linha">
+              <h2>Caixa do dia</h2>
+              <label>Dia <input type="date" value={caixaDia} onChange={(e) => setCaixaDia(e.target.value)} /></label>
+              <span className={`tag ${fechamento ? 'ok' : 'warn'}`}>{fechamento ? 'Caixa fechado' : 'Caixa aberto'}</span>
+            </div>
+            <div className="linha item"><span>Recebido</span><strong>{fmt(fechamento ? fechamento.total_recebido : totRec)}</strong></div>
+            <div className="linha item"><span>Saídas</span><strong>{fmt(fechamento ? fechamento.total_saidas : totSai)}</strong></div>
+            <div className="linha item">
+              <strong>Saldo do dia</strong>
+              <strong>{fmt((fechamento ? fechamento.total_recebido : totRec) - (fechamento ? fechamento.total_saidas : totSai))}</strong>
+            </div>
+            {fechamento && (
+              <p className="muted">
+                Fechado em {new Date(fechamento.fechado_em).toLocaleString('pt-BR')}. Não é possível lançar, alterar ou apagar entradas e saídas deste dia.
+              </p>
+            )}
+            {perfil.papel === 'dono' && !fechamento && (
+              <button className="btn" onClick={fecharCaixa}>Fechar caixa do dia</button>
+            )}
+            {perfil.papel === 'dono' && fechamento && (
+              <button className="btn btn-sec" onClick={reabrirCaixa}>Reabrir caixa</button>
+            )}
+            {!fechamento && <p className="muted">Ao fechar, os totais do dia são gravados e nada desse dia pode mais ser alterado.</p>}
+          </div>
+        );
+      })()}
 
       {subaba === 'entradas' && (
         <div>
