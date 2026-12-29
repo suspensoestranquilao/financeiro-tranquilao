@@ -18,6 +18,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
   const [ordens, setOrdens] = useState([]);
   const [form, setForm] = useState(vazio);
   const [filtroStatus, setFiltroStatus] = useState('ativas');
+  const [filtroDia, setFiltroDia] = useState(''); // dia de conclusão (ordens já feitas)
   const [pagando, setPagando] = useState(null); // { id, forma, data }
   const [erro, setErro] = useState('');
   const [impressao, setImpressao] = useState(null); // ordem em visualização de impressão
@@ -154,6 +155,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
   const veiculosDoCliente = veiculos.filter((v) => v.cliente_id === form.cliente_id);
 
   const listaFiltrada = ordens.filter((o) => {
+    if (filtroDia) return o.status === 'concluido' && (o.concluido_em || o.data) === filtroDia;
     if (filtroStatus === 'todas') return true;
     if (filtroStatus === 'ativas') return o.status === 'orcado' || o.status === 'em_execucao';
     if (filtroStatus === 'pagas') {
@@ -250,12 +252,18 @@ export default function OrdensServico({ perfil, osAlvo }) {
       <div className="card">
         <div className="linha">
           <h2>Ordens ({listaFiltrada.length})</h2>
-          <select value={filtroStatus} onChange={(e) => setFiltroStatus(e.target.value)}>
-            <option value="ativas">Em aberto</option>
+          <div className="acoes">
+            <select value={filtroStatus} onChange={(e) => setFiltroStatus(e.target.value)} disabled={!!filtroDia}>
+              <option value="ativas">Em aberto</option>
             <option value="todas">Todas</option>
             <option value="pagas">Pagas</option>
-            {Object.entries(STATUS).map(([k, nome]) => <option key={k} value={k}>{nome}</option>)}
-          </select>
+              {Object.entries(STATUS).map(([k, nome]) => <option key={k} value={k}>{nome}</option>)}
+            </select>
+            <label>Feitas no dia
+              <input type="date" value={filtroDia} onChange={(e) => setFiltroDia(e.target.value)} />
+            </label>
+            {filtroDia && <button className="btn btn-sec" onClick={() => setFiltroDia('')}>Limpar dia</button>}
+          </div>
         </div>
         {listaFiltrada.length === 0 && <p className="vazio">Nenhuma ordem nesse filtro.</p>}
         {listaFiltrada.map((o) => {
