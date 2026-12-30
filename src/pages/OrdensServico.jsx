@@ -32,7 +32,7 @@ export default function OrdensServico({ perfil, osAlvo }) {
       supabase.from('veiculos').select('id, cliente_id, placa, modelo'),
       supabase
         .from('ordens_servico')
-        .select('*, clientes(nome), veiculos(placa, modelo), orcamentos(numero), recebimentos(valor), mecanicos!ordens_servico_mecanico_id_fkey(nome), os_itens(id, descricao, valor, executado, ordem)')
+        .select('*, clientes(nome, faturado), veiculos(placa, modelo), orcamentos(numero), recebimentos(valor), mecanicos!ordens_servico_mecanico_id_fkey(nome), os_itens(id, descricao, valor, executado, ordem)')
         .order('created_at', { ascending: false }),
     ]);
     const primeiroErro = c.error || v.error || o.error;
@@ -269,7 +269,8 @@ export default function OrdensServico({ perfil, osAlvo }) {
         {listaFiltrada.map((o) => {
           const pago = (o.recebimentos || []).reduce((s, r) => s + Number(r.valor), 0);
           const saldo = Number(o.valor_total) - Number(o.desconto || 0) - pago;
-          const podePagar = saldo > 0 && o.status !== 'cancelado';
+          const faturado = !!o.clientes?.faturado;
+          const podePagar = saldo > 0 && o.status !== 'cancelado' && !faturado;
           return (
             <div key={o.id} id={`os-${o.id}`} className={`item${osAlvo === o.id ? ' destaque' : ''}`}>
               <div className="linha">
@@ -299,6 +300,8 @@ export default function OrdensServico({ perfil, osAlvo }) {
                       {Object.entries(STATUS).map(([k, nome]) => <option key={k} value={k}>{nome}</option>)}
                     </select>
                   )}
+                  {faturado && o.fatura_id && <span className="tag">Faturada</span>}
+                  {faturado && !o.fatura_id && o.status !== 'cancelado' && <span className="tag">Cliente faturado · receber na fatura</span>}
                   {podeEditar && podePagar && (
                     <button className="btn" onClick={() => { setErro(''); setPagando({ id: o.id, forma: 'Pix', data: hojeISO(), desconto: '' }); }}>
                       Confirmar pagamento

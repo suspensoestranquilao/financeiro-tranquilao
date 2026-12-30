@@ -49,6 +49,11 @@ export default function Financeiro({ perfil }) {
   const [saidas, setSaidas] = useState([]);
   const [fechamentos, setFechamentos] = useState([]);
   const [caixaDia, setCaixaDia] = useState(hojeISO());
+  const [faturas, setFaturas] = useState([]);
+  const [faturaOss, setFaturaOss] = useState([]);
+  const [novaFatura, setNovaFatura] = useState({ cliente_id: '', data: hojeISO() });
+  const [recebendo, setRecebendo] = useState(null); // { fatura, valor, forma, data }
+  const [imprimirFatura, setImprimirFatura] = useState(null);
   const [oss, setOss] = useState([]);
   const [orcs, setOrcs] = useState([]);
   const [tipo, setTipo] = useState('semana');
@@ -70,13 +75,54 @@ export default function Financeiro({ perfil }) {
       supabase.from('saidas').select('*').order('data', { ascending: false }),
       supabase.from('ordens_servico').select('id, cliente_id, numero, data, valor_total, desconto, status, clientes(nome, telefone), recebimentos(valor)').neq('status', 'cancelado').order('data'),
       supabase.from('orcamentos').select('id, numero, data, clientes(nome, telefone), orcamento_itens(quantidade, valor_unitario)').eq('status', 'aberto').order('data'),
-      supabase.from('clientes').select('id, nome').order('nome'),
+      supabase.from('clientes').select('id, nome, faturado').order('nome'),
     ]);
     const primeiro = r.error || s.error || o.error || b.error || c.error;
     if (primeiro) return setErro(erroLegivel(primeiro));
     setRecs(r.data); setSaidas(s.data); setOss(o.data); setOrcs(b.data); setClientes(c.data);
     const { data: fch } = await supabase.from('caixa_fechamentos').select('*').order('data', { ascending: false });
     setFechamentos(fch || []);
+    const [fat, fos] = await Promise.all([
+      supabase.from('faturas').select('*, clientes(nome)').order('vencimento', { ascending: false }),
+      supabase.from('ordens_servico').select('id, numero, data, concluido_em, valor_total, desconto, fatura_id, veiculos(placa, modelo), recebimentos(valor)').not('fatura_id', 'is', null),
+    ]);
+    setFaturas(fat.data || []);
+    setFaturaOss(fos.data || []);
+  }
+
+  // Quinzena que contém a data: 1 a 15, ou 16 até o fim do mês
+  function quinzenaDe(dataISO) {
+    const d = new Date(dataISO + 'T00:00');
+    const ano = d.getFullYear();
+    const mes = d.getMonth();
+    const dia = d.getDate();
+    const ini = dia <= 15 ? 1 : 16;
+    const fim = dia <= 15 ? 15 : new Date(ano, mes + 1, 0).getDate();
+    const iso = (day) => new Date(ano, mes, day).toLocaleDateString('en-CA');
+    return [iso(ini), iso(fim)];
+  }
+
+  async function gerarFatura() {
+    if (!novaFatura.cliente_id) return setErro('Escolha o cliente.');
+    const [ini, fim] = quinzenaDe(novaFatura.data);
+    setErro(''); setMsg('');
+    const { error } = await supabase.rpc('gerar_fatura', { p_cliente: novaFatura.cliente_id, p_inicio: ini, p_fim: fim });
+    if (error) return setErro(erroLegivel(error));
+    setMsg(`Fatura gerada (${dataBR(ini)} a ${dataBR(fim)}).`);
+    carregar();
+  }
+
+  async function receberFatura() {
+    const valor = Number(String(recebendo.valor).replace(',', '.'));
+    if (!valor || valor <= 0) return setErro('Informe um valor maior que zero.');
+    setErro(''); setMsg('');
+    const { error } = await supabase.rpc('pagar_fatura', {
+      p_fatura: recebendo.fatura.id, p_valor: valor, p_forma: recebendo.forma, p_data: recebendo.data,
+    });
+    if (error) return setErro(erroLegivel(error));
+    setMsg('Recebimento registrado na fatura.');
+    setRecebendo(null);
+    carregar();
   }
 
   async function fecharCaixa() {
@@ -350,6 +396,7 @@ export default function Financeiro({ perfil }) {
           ['entradas', 'Entradas'],
           ['saidas', 'Saídas'],
           ['caixa', 'Caixa do dia'],
+          ['faturas', 'Faturas'],
           ['cobranca', 'Cobrança'],
         ].map(([id, nome]) => (
           <button key={id} className={subaba === id ? 'aba on' : 'aba'} onClick={() => setSubaba(id)}>{nome}</button>
@@ -420,6 +467,129 @@ export default function Financeiro({ perfil }) {
           </div>
         </div>
       )}
+
+      {subaba === 'faturas' && (() => {
+        if (imprimirFatura) {
+          const f = imprimirFatura;
+          const ossF = faturaOss.filter((o) => o.fatura_id === f.id).sort((a, b) => (a.concluido_em || a.data) < (b.concluido_em || b.data) ? -1 : 1);
+          const totalF = ossF.reduce((s, o) => s + Number(o.valor_total) - Number(o.desconto || 0), 0);
+          const pagoF = soma(recs.filter((r) => r.fatura_id === f.id));
+          return (
+            <div>
+              <div className="linha no-print">
+                <button className="btn" onClick={() => window.print()}>Imprimir</button>
+                <button className="btn btn-sec" onClick={() => setImprimirFatura(null)}>Voltar</button>
+              </div>
+              <div className="print-area card">
+                <div className="cab-impressao">
+                  <div>
+                    <h2>Suspensões Tranquilão</h2>
+                    <div className="muted">Fatura nº {f.numero}</div>
+                  </div>
+                  <div className="direita">
+                    <div>Cliente: {f.clientes?.nome}</div>
+                    <div>Período: {dataBR(f.periodo_inicio)} a {dataBR(f.periodo_fim)}</div>
+                    <div>Vencimento: {dataBR(f.vencimento)}</div>
+                  </div>
+                </div>
+                <table className="tabela-impressao">
+                  <thead><tr><th>Data</th><th>OS</th><th>Veículo</th><th className="num">Valor</th></tr></thead>
+                  <tbody>
+                    {ossF.map((o) => (
+                      <tr key={o.id}>
+                        <td>{dataBR(o.concluido_em || o.data)}</td>
+                        <td>#{o.numero}</td>
+                        <td>{o.veiculos ? `${o.veiculos.placa || 's/ placa'} ${o.veiculos.modelo || ''}` : '—'}</td>
+                        <td className="num">{fmt(Number(o.valor_total) - Number(o.desconto || 0))}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                  <tfoot>
+                    <tr><td colSpan={3}><strong>Total</strong></td><td className="num"><strong>{fmt(totalF)}</strong></td></tr>
+                    <tr><td colSpan={3}>Já recebido</td><td className="num">{fmt(pagoF)}</td></tr>
+                    <tr><td colSpan={3}><strong>Saldo</strong></td><td className="num"><strong>{fmt(totalF - pagoF)}</strong></td></tr>
+                  </tfoot>
+                </table>
+              </div>
+            </div>
+          );
+        }
+        const faturados = clientes.filter((c) => c.faturado);
+        const hoje = hojeISO();
+        return (
+          <div>
+            <div className="card">
+              <h2>Gerar fatura da quinzena</h2>
+              {faturados.length === 0 && <p className="muted">Nenhum cliente marcado como faturado. Marque em Clientes.</p>}
+              <div className="linha">
+                <label>Cliente
+                  <select value={novaFatura.cliente_id} onChange={(e) => setNovaFatura({ ...novaFatura, cliente_id: e.target.value })}>
+                    <option value="">Selecione...</option>
+                    {faturados.map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                  </select>
+                </label>
+                <label>Qualquer dia da quinzena <input type="date" value={novaFatura.data} onChange={(e) => setNovaFatura({ ...novaFatura, data: e.target.value })} /></label>
+                <button className="btn" onClick={gerarFatura}>Gerar fatura</button>
+              </div>
+              <p className="muted">Junta as OS concluídas do cliente na quinzena (1 a 15, ou 16 até o fim do mês). Vence 15 dias depois do fim da quinzena.</p>
+            </div>
+
+            <div className="card">
+              <h2>Faturas</h2>
+              {faturas.length === 0 && <p className="muted">Nenhuma fatura ainda.</p>}
+              {faturas.map((f) => {
+                const ossF = faturaOss.filter((o) => o.fatura_id === f.id);
+                const total = ossF.reduce((s, o) => s + Number(o.valor_total) - Number(o.desconto || 0), 0);
+                const pago = soma(recs.filter((r) => r.fatura_id === f.id));
+                const saldo = total - pago;
+                const vencida = saldo > 0 && f.vencimento < hoje;
+                return (
+                  <div key={f.id} className="item">
+                    <div className="linha">
+                      <div>
+                        <strong>Fatura nº {f.numero} · {f.clientes?.nome}</strong>
+                        <div className="muted">{dataBR(f.periodo_inicio)} a {dataBR(f.periodo_fim)} · vence {dataBR(f.vencimento)} · {ossF.length} OS</div>
+                        <div>Total {fmt(total)} · recebido {fmt(pago)} · saldo {fmt(saldo)}</div>
+                      </div>
+                      <div>
+                        {saldo <= 0
+                          ? <span className="tag ok">Paga</span>
+                          : vencida
+                            ? <span className="tag" style={{ color: '#d00000', borderColor: '#d00000' }}>Vencida</span>
+                            : <span className="tag warn">Em aberto</span>}
+                      </div>
+                    </div>
+                    <div className="acoes">
+                      <button className="btn btn-sec" onClick={() => setImprimirFatura(f)}>Imprimir</button>
+                      {saldo > 0 && (
+                        <button className="btn" onClick={() => setRecebendo({ fatura: f, valor: saldo.toFixed(2), forma: 'Pix', data: hojeISO() })}>Receber</button>
+                      )}
+                    </div>
+                    {recebendo?.fatura.id === f.id && (
+                      <div className="aprovacao">
+                        <div className="grid">
+                          <label>Valor (R$) <input type="text" inputMode="decimal" value={recebendo.valor} onChange={(e) => setRecebendo({ ...recebendo, valor: e.target.value })} /></label>
+                          <label>Forma
+                            <select value={recebendo.forma} onChange={(e) => setRecebendo({ ...recebendo, forma: e.target.value })}>
+                              {FORMAS.map((x) => <option key={x}>{x}</option>)}
+                            </select>
+                          </label>
+                          <label>Data <input type="date" value={recebendo.data} onChange={(e) => setRecebendo({ ...recebendo, data: e.target.value })} /></label>
+                        </div>
+                        <p className="muted">Pode ser parcial. O valor é distribuído nas OS da fatura, da mais antiga para a mais nova.</p>
+                        <div className="linha">
+                          <button className="btn" onClick={receberFatura}>Confirmar recebimento</button>
+                          <button className="btn btn-sec" onClick={() => setRecebendo(null)}>Cancelar</button>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })()}
 
       {subaba === 'caixa' && (() => {
         const fechamento = fechamentos.find((f) => f.data === caixaDia);

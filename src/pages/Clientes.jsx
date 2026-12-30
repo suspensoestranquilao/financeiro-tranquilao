@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { supabase, erroLegivel, fmt, dataBR } from '../supabase.js';
 
-const vazio = { nome: '', telefone: '', observacoes: '' };
+const vazio = { nome: '', telefone: '', observacoes: '', faturado: false };
 
 const STATUS_OS = {
   orcado: 'Orçado',
@@ -80,7 +80,7 @@ export default function Clientes({ perfil }) {
   async function salvarCliente(e) {
     e.preventDefault();
     setErro('');
-    const payload = { nome: form.nome.trim(), telefone: form.telefone.trim() || null, observacoes: form.observacoes.trim() || null };
+    const payload = { nome: form.nome.trim(), telefone: form.telefone.trim() || null, observacoes: form.observacoes.trim() || null, faturado: !!form.faturado };
     if (!payload.nome) return setErro('Informe o nome do cliente.');
     const req = editandoId
       ? supabase.from('clientes').update(payload).eq('id', editandoId)
@@ -94,7 +94,7 @@ export default function Clientes({ perfil }) {
 
   function editar(c) {
     setEditandoId(c.id);
-    setForm({ nome: c.nome, telefone: c.telefone || '', observacoes: c.observacoes || '' });
+    setForm({ nome: c.nome, telefone: c.telefone || '', observacoes: c.observacoes || '', faturado: !!c.faturado });
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -135,6 +135,7 @@ export default function Clientes({ perfil }) {
           <label>Nome <input value={form.nome} onChange={(e) => setForm({ ...form, nome: e.target.value })} required /></label>
           <label>Telefone <input value={form.telefone} onChange={(e) => setForm({ ...form, telefone: e.target.value })} /></label>
           <label className="largo">Observações <input value={form.observacoes} onChange={(e) => setForm({ ...form, observacoes: e.target.value })} /></label>
+          <label className="check-item"><input type="checkbox" checked={!!form.faturado} onChange={(e) => setForm({ ...form, faturado: e.target.checked })} /> Cliente faturado (paga por fatura a cada quinzena)</label>
         </div>
         <div className="linha">
           <button className="btn" type="submit">{editandoId ? 'Salvar alterações' : 'Cadastrar cliente'}</button>
@@ -155,7 +156,7 @@ export default function Clientes({ perfil }) {
             <div className="linha">
               <div>
                 <strong>{c.nome}</strong>
-                <div className="muted">{c.telefone || 'Sem telefone'}{c.observacoes ? ` · ${c.observacoes}` : ''}</div>
+                <div className="muted">{c.telefone || 'Sem telefone'}{c.observacoes ? ` · ${c.observacoes}` : ''}{c.faturado ? ' · faturado' : ''}</div>
               </div>
               <div className="acoes">
                 <button className="btn btn-sec" onClick={() => setHistoricoId(historicoId === c.id ? null : c.id)}>
