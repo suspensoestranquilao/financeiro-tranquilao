@@ -327,7 +327,7 @@ export default function Orcamentos({ aoAprovar }) {
 
   // ---------- Lista ----------
   const listaFiltrada = lista.filter((o) =>
-    filtro === 'todos' ? true : filtro === 'abertos' ? o.status !== 'pago' : o.status === 'pago'
+    filtro === 'todos' ? true : filtro === 'abertos' ? o.status === 'aberto' : o.status === 'pago'
   );
 
   return (

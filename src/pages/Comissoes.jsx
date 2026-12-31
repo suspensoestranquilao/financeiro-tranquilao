@@ -31,6 +31,7 @@ export default function Comissoes() {
   const [de, setDe] = useState(primeiroDoMes());
   const [ate, setAte] = useState(hojeISO());
   const [mecRelatorio, setMecRelatorio] = useState('todos');
+  const [formatoImp, setFormatoImp] = useState('80mm'); // '80mm' | 'A4'
 
   async function carregar() {
     const [o, p] = await Promise.all([
@@ -107,13 +108,21 @@ export default function Comissoes() {
       .filter((g) => g.lista.length > 0);
     const totalComissao = periodo.reduce((s, o) => s + comissaoDe(o), 0);
 
+    const a4 = formatoImp === 'A4';
     return (
       <div>
+        <style>{`@page { size: ${a4 ? 'A4' : '80mm 297mm'}; margin: 0; }`}</style>
         <div className="linha no-print">
+          <label>Formato
+            <select value={formatoImp} onChange={(e) => setFormatoImp(e.target.value)}>
+              <option value="80mm">Bobina 80mm</option>
+              <option value="A4">A4</option>
+            </select>
+          </label>
           <button className="btn" onClick={() => window.print()}>Imprimir</button>
           <button className="btn btn-sec" onClick={() => setImprimindo(false)}>Voltar</button>
         </div>
-        <div className="print-area card">
+        <div className="print-area card" style={{ padding: a4 ? '12mm' : '4mm', fontSize: a4 ? '11pt' : '9pt' }}>
           <div className="cab-impressao">
             <div>
               <h2>Suspensões Tranquilão</h2>

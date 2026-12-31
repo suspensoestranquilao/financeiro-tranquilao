@@ -54,6 +54,8 @@ export default function Financeiro({ perfil }) {
   const [novaFatura, setNovaFatura] = useState({ cliente_id: '', data: hojeISO() });
   const [recebendo, setRecebendo] = useState(null); // { fatura, valor, forma, data }
   const [imprimirFatura, setImprimirFatura] = useState(null);
+  const [filtroFatura, setFiltroFatura] = useState('abertas'); // 'abertas' | 'todas'
+  const [clienteFatura, setClienteFatura] = useState('');
   const [oss, setOss] = useState([]);
   const [orcs, setOrcs] = useState([]);
   const [tipo, setTipo] = useState('semana');
@@ -537,7 +539,64 @@ export default function Financeiro({ perfil }) {
             <div className="card">
               <h2>Faturas</h2>
               {faturas.length === 0 && <p className="muted">Nenhuma fatura ainda.</p>}
-              {faturas.map((f) => {
+              {faturas.length > 0 && (() => {
+                const porCliente = {};
+                faturas.forEach((f) => {
+                  const ossF = faturaOss.filter((o) => o.fatura_id === f.id);
+                  const total = ossF.reduce((s, o) => s + Number(o.valor_total) - Number(o.desconto || 0), 0);
+                  const saldo = total - soma(recs.filter((r) => r.fatura_id === f.id));
+                  if (saldo <= 0) return;
+                  const nome = f.clientes?.nome || '—';
+                  if (!porCliente[nome]) porCliente[nome] = { total: 0, qtd: 0 };
+                  porCliente[nome].total += saldo;
+                  porCliente[nome].qtd += 1;
+                });
+                const linhas = Object.entries(porCliente).sort((a, b) => b[1].total - a[1].total);
+                const totalGeral = linhas.reduce((s, [, v]) => s + v.total, 0);
+                return (
+                  <div className="item">
+                    <strong>Em aberto por cliente</strong>
+                    {linhas.length === 0 && <p className="muted">Nenhum valor em aberto.</p>}
+                    {linhas.map(([nome, v]) => (
+                      <div key={nome} className="linha">
+                        <span>{nome} <span className="muted">· {v.qtd} fatura(s)</span></span>
+                        <strong>{fmt(v.total)}</strong>
+                      </div>
+                    ))}
+                    {linhas.length > 0 && <div className="linha"><strong>Total em aberto</strong><strong>{fmt(totalGeral)}</strong></div>}
+                  </div>
+                );
+              })()}
+              {faturas.length > 0 && (
+                <div className="linha">
+                  <label>Mostrar
+                    <select value={filtroFatura} onChange={(e) => setFiltroFatura(e.target.value)}>
+                      <option value="abertas">Somente em aberto</option>
+                      <option value="todas">Todas</option>
+                    </select>
+                  </label>
+                  <label>Cliente
+                    <select value={clienteFatura} onChange={(e) => setClienteFatura(e.target.value)}>
+                      <option value="">Todos</option>
+                      {clientes.filter((c) => faturas.some((f) => f.cliente_id === c.id)).map((c) => <option key={c.id} value={c.id}>{c.nome}</option>)}
+                    </select>
+                  </label>
+                </div>
+              )}
+              {faturas.filter((f) => {
+                if (clienteFatura && f.cliente_id !== clienteFatura) return false;
+                if (filtroFatura === 'todas') return true;
+                const ossF = faturaOss.filter((o) => o.fatura_id === f.id);
+                const total = ossF.reduce((s, o) => s + Number(o.valor_total) - Number(o.desconto || 0), 0);
+                return total - soma(recs.filter((r) => r.fatura_id === f.id)) > 0;
+              }).length === 0 && faturas.length > 0 && <p className="muted">Nenhuma fatura com esse filtro.</p>}
+              {faturas.filter((f) => {
+                if (clienteFatura && f.cliente_id !== clienteFatura) return false;
+                if (filtroFatura === 'todas') return true;
+                const ossF = faturaOss.filter((o) => o.fatura_id === f.id);
+                const total = ossF.reduce((s, o) => s + Number(o.valor_total) - Number(o.desconto || 0), 0);
+                return total - soma(recs.filter((r) => r.fatura_id === f.id)) > 0;
+              }).map((f) => {
                 const ossF = faturaOss.filter((o) => o.fatura_id === f.id);
                 const total = ossF.reduce((s, o) => s + Number(o.valor_total) - Number(o.desconto || 0), 0);
                 const pago = soma(recs.filter((r) => r.fatura_id === f.id));
